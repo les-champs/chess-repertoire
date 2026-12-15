@@ -5,11 +5,11 @@ import { Home } from './pages/Home'
 import { Builder } from './pages/Builder'
 import { Drill } from './pages/Drill'
 
-type Route = { page: 'home' } | { page: 'build' | 'drill'; id: number }
+type Route = { page: 'home' } | { page: 'build' | 'drill' | 'review'; id: number }
 
 function parseRoute(hash: string): Route {
-  const m = hash.match(/^#\/(build|drill)\/(\d+)$/)
-  return m ? { page: m[1] as 'build' | 'drill', id: Number(m[2]) } : { page: 'home' }
+  const m = hash.match(/^#\/(build|drill|review)\/(\d+)$/)
+  return m ? { page: m[1] as 'build' | 'drill' | 'review', id: Number(m[2]) } : { page: 'home' }
 }
 
 function useRoute(): Route {
@@ -36,7 +36,8 @@ export default function App() {
           <nav className="tabs">
             <span className="rep-name">{repertoire.name}</span>
             <a href={`#/build/${repertoire.id}`} className={route.page === 'build' ? 'active' : ''}>Build</a>
-            <a href={`#/drill/${repertoire.id}`} className={route.page === 'drill' ? 'active' : ''}>Drill</a>
+            <a href={`#/review/${repertoire.id}`} className={route.page === 'review' ? 'active' : ''}>Review</a>
+            <a href={`#/drill/${repertoire.id}`} className={route.page === 'drill' ? 'active' : ''}>Practice</a>
           </nav>
         )}
       </header>
@@ -49,7 +50,8 @@ export default function App() {
           </div>
         )}
         {route.page === 'build' && repertoire && <Builder key={repertoire.id} repertoire={repertoire} />}
-        {route.page === 'drill' && repertoire && <Drill key={repertoire.id} repertoire={repertoire} />}
+        {route.page === 'review' && repertoire && <Drill key={`r${repertoire.id}`} repertoire={repertoire} mode="review" />}
+        {route.page === 'drill' && repertoire && <Drill key={`p${repertoire.id}`} repertoire={repertoire} mode="practice" />}
       </main>
     </div>
   )

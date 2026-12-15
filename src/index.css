@@ -157,3 +157,11 @@ textarea { resize: vertical; }
 .file-name { font-size: 0.85rem; }
 .warnings { margin: 0.4rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; }
 .board-controls button.active { background: var(--hover); border-color: var(--accent); }
+
+/* Review */
+.due-bar { display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: baseline; padding: 0.7rem 1rem; }
+.due-bar strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.due-count { color: var(--theirs); font-weight: 600; }
+.learn .comment, .finished p { margin: 0.4rem 0 0; }
+.learn .comment { font-style: italic; }
+.finished .button { margin-top: 0.6rem; }

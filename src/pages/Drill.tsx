@@ -2,47 +2,97 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Arrow } from 'react-chessboard'
 import { Board } from '../components/Board'
-import { moveNumberLabel, playMove, sideToMove, START_FEN, type PlayedMove } from '../lib/chess'
-import { db, type Repertoire } from '../lib/db'
+import { moveNumberLabel, normalizeFen, playMove, sideToMove, START_FEN, type PlayedMove } from '../lib/chess'
+import { db, saveCard, type Repertoire } from '../lib/db'
 import { expectedMoves, pickOpponentMove } from '../lib/drill'
-import { indexEdges, movesFrom, type EdgeIndex } from '../lib/tree'
+import { countEligibleAhead, myPositions, pickReviewReply, reviewStatus, type Eligible } from '../lib/review'
+import { formatDue, isDue, schedule, type Card, type Outcome } from '../lib/srs'
+import { indexEdges, movesFrom } from '../lib/tree'
+import { useNow } from '../lib/useNow'
 
-type Phase = 'idle' | 'you' | 'opponent' | 'done'
+/**
+ * practice: random lines, nothing is recorded.
+ * review:   spaced repetition. Lines are steered towards positions that are due,
+ *           new moves are taught (arrow shown), and every answer is scheduled.
+ */
+export type DrillMode = 'practice' | 'review'
+
+type Phase = 'idle' | 'you' | 'opponent' | 'done' | 'finished'
 type Feedback =
-  | { kind: 'right'; san: string; comment?: string; alternatives: string[] }
+  | { kind: 'right'; san: string; comment?: string; alternatives: string[]; note?: string }
   | { kind: 'wrong'; san: string }
   | null
 
 const MAX_PLIES = 200
 const OPPONENT_DELAY_MS = 450
+export const NEW_PER_SESSION = 10
+const ANSWER_ARROW = 'rgba(32, 140, 80, 0.85)'
 
-function phaseFor(idx: EdgeIndex, fen: string, color: Repertoire['color'], plies: number): Phase {
-  if (plies >= MAX_PLIES || movesFrom(idx, fen).length === 0) return 'done'
-  return sideToMove(fen) === color ? 'you' : 'opponent'
-}
+const EMPTY_STATS = { lines: 0, perfectLines: 0, moves: 0, firstTry: 0, reviewed: 0, remembered: 0, learned: 0 }
 
-export function Drill({ repertoire }: { repertoire: Repertoire }) {
+export function Drill({ repertoire, mode }: { repertoire: Repertoire; mode: DrillMode }) {
   const repId = repertoire.id!
+  const color = repertoire.color
+  const review = mode === 'review'
   const edges = useLiveQuery(() => db.moves.where('repertoireId').equals(repId).toArray(), [repId])
+  const storedCards = useLiveQuery(() => db.cards.where('repertoireId').equals(repId).toArray(), [repId])
   const idx = useMemo(() => indexEdges(edges ?? []), [edges])
+  const mine = useMemo(() => myPositions(edges ?? [], color), [edges, color])
+
+  // Cards graded this session, applied right away (the database copy catches up a moment later).
+  const [localCards, setLocalCards] = useState<Map<string, Card>>(new Map())
+  const [newIntroduced, setNewIntroduced] = useState(0)
+  const now = useNow()
+
+  const cards = useMemo(() => {
+    const m = new Map<string, Card>((storedCards ?? []).map((c) => [c.fen, c]))
+    for (const [fen, c] of localCards) m.set(fen, c)
+    return m
+  }, [storedCards, localCards])
 
   const [fen, setFen] = useState(START_FEN)
   const [line, setLine] = useState<PlayedMove[]>([])
   const [phase, setPhase] = useState<Phase>('idle')
   const [feedback, setFeedback] = useState<Feedback>(null)
   const [missesHere, setMissesHere] = useState(0)
+  const [gradedHere, setGradedHere] = useState(false)
   const [showAnswer, setShowAnswer] = useState(false)
-  const [stats, setStats] = useState({ lines: 0, perfectLines: 0, moves: 0, firstTry: 0 })
+  const [stats, setStats] = useState(EMPTY_STATS)
   const [lineMistakes, setLineMistakes] = useState(0)
 
-  const hasMyMoves = (edges ?? []).some((e) => sideToMove(e.fromFen) === repertoire.color)
+  /** Is this position worth reviewing now? Due, or new while today's new-move allowance lasts. */
+  const makeEligible =
+    (cardMap: Map<string, Card>, newCount: number): Eligible =>
+    (f) => {
+      if (!mine.has(f)) return false
+      const card = cardMap.get(f)
+      return card ? isDue(card) : newCount < NEW_PER_SESSION
+    }
+  const eligible = makeEligible(cards, newIntroduced)
+
+  const phaseFor = (f: string, plies: number, elig: Eligible): Phase => {
+    if (plies >= MAX_PLIES || movesFrom(idx, f).length === 0) return 'done'
+    if (review && countEligibleAhead(idx, f, elig) === 0) return 'done'
+    return sideToMove(f) === color ? 'you' : 'opponent'
+  }
+
+  const grade = (key: string, outcome: Outcome): Map<string, Card> => {
+    const next = schedule(cards.get(key), outcome)
+    setLocalCards((m) => new Map(m).set(key, next))
+    setGradedHere(true)
+    void saveCard({ ...next, repertoireId: repId, fen: key })
+    const merged = new Map(cards)
+    merged.set(key, next)
+    return merged
+  }
 
   /** Move to a new position and work out what happens next. */
-  const advance = (p: PlayedMove, plies: number) => {
-    const next = phaseFor(idx, p.fen, repertoire.color, plies)
+  const advance = (p: PlayedMove, plies: number, elig: Eligible = eligible) => {
+    const next = phaseFor(p.fen, plies, elig)
     setFen(p.fen)
     setLine((l) => [...l, p])
     setMissesHere(0)
+    setGradedHere(false)
     setShowAnswer(false)
     setPhase(next)
     if (next === 'done') {
@@ -57,20 +107,23 @@ export function Drill({ repertoire }: { repertoire: Repertoire }) {
     setLine([])
     setFeedback(null)
     setMissesHere(0)
+    setGradedHere(false)
     setShowAnswer(false)
-    setPhase(phaseFor(idx, START_FEN, repertoire.color, 0))
+    if (review && countEligibleAhead(idx, START_FEN, eligible) === 0) setPhase('finished')
+    else setPhase(phaseFor(START_FEN, 0, eligible))
   }
 
   // The app plays the opponent's moves after a short pause.
   useEffect(() => {
     if (phase !== 'opponent') return
     const timer = setTimeout(() => {
-      const reply = pickOpponentMove(idx, fen)
+      const reply = review ? pickReviewReply(idx, fen, eligible) : pickOpponentMove(idx, fen)
       const p = reply && playMove(fen, reply.san)
       if (p) advance(p, line.length + 1)
+      else setPhase('done')
     }, OPPONENT_DELAY_MS)
     return () => clearTimeout(timer)
-    // advance/line are read fresh each time phase or position changes
+    // advance/line/eligible are read fresh each time phase or position changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, fen, idx])
 
@@ -86,19 +139,45 @@ export function Drill({ repertoire }: { repertoire: Repertoire }) {
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  const key = normalizeFen(fen)
   const expected = phase === 'you' ? expectedMoves(idx, fen) : []
+  const currentCard = cards.get(key)
+  // In review, a position you've never studied is taught first: the answer is shown.
+  const learning = review && phase === 'you' && !currentCard && !gradedHere
 
   const onMove = (from: string, to: string) => {
     if (phase !== 'you') return false
     const p = playMove(fen, { from, to })
     if (!p) return false
     const match = expected.find((e) => e.san === p.san)
+
     if (!match) {
-      if (missesHere === 0) setLineMistakes((n) => n + 1)
+      if (missesHere === 0 && !learning) setLineMistakes((n) => n + 1)
       setMissesHere((m) => m + 1)
       if (missesHere >= 1) setShowAnswer(true)
       setFeedback({ kind: 'wrong', san: p.san })
+      if (review && currentCard && !gradedHere) {
+        grade(key, 'wrong')
+        setStats((s) => ({ ...s, reviewed: s.reviewed + 1 }))
+      }
       return false
+    }
+
+    let cardMap = cards
+    let newCount = newIntroduced
+    let note: string | undefined
+    if (review && !gradedHere) {
+      if (!currentCard) {
+        cardMap = grade(key, 'learned')
+        newCount++
+        setNewIntroduced(newCount)
+        setStats((s) => ({ ...s, learned: s.learned + 1 }))
+        note = 'New move learned. It will come back soon.'
+      } else if (isDue(currentCard)) {
+        cardMap = grade(key, 'correct')
+        setStats((s) => ({ ...s, reviewed: s.reviewed + 1, remembered: s.remembered + 1 }))
+        note = `Next review ${formatDue(cardMap.get(key)!.due)}.`
+      }
     }
     setStats((s) => ({ ...s, moves: s.moves + 1, firstTry: s.firstTry + (missesHere === 0 ? 1 : 0) }))
     setFeedback({
@@ -106,38 +185,52 @@ export function Drill({ repertoire }: { repertoire: Repertoire }) {
       san: p.san,
       comment: match.comment,
       alternatives: expected.filter((e) => e !== match).map((e) => e.san),
+      note,
     })
-    advance(p, line.length + 1)
+    advance(p, line.length + 1, makeEligible(cardMap, newCount))
     return true
   }
 
-  const arrows: Arrow[] = showAnswer
-    ? expected.flatMap((e) => {
-        const p = playMove(fen, e.san)
-        return p ? [{ startSquare: p.from, endSquare: p.to, color: 'rgba(32, 140, 80, 0.85)' }] : []
-      })
-    : []
+  const revealAnswer = () => {
+    setShowAnswer(true)
+    if (review && currentCard && !gradedHere) {
+      grade(key, 'wrong')
+      setStats((s) => ({ ...s, reviewed: s.reviewed + 1 }))
+      if (missesHere === 0) setLineMistakes((n) => n + 1)
+    }
+  }
 
-  if (edges && !hasMyMoves) {
+  const arrows: Arrow[] =
+    showAnswer || learning
+      ? expected.flatMap((e) => {
+          const p = playMove(fen, e.san)
+          return p ? [{ startSquare: p.from, endSquare: p.to, color: ANSWER_ARROW }] : []
+        })
+      : []
+
+  if (edges && mine.size === 0) {
     return (
       <div className="panel empty-state">
         <p>
-          This repertoire has no {repertoire.color} moves yet, so there's nothing to drill. Add some lines in the
-          builder first.
+          This repertoire has no {color} moves yet, so there's nothing to {review ? 'review' : 'practice'}. Add some
+          lines in the builder first.
         </p>
         <a className="button primary" href={`#/build/${repId}`}>Open builder</a>
       </div>
     )
   }
 
+  const status = edges && storedCards ? reviewStatus(edges, cards, color, now) : null
+  const newLeft = status ? Math.min(status.new, NEW_PER_SESSION - newIntroduced) : 0
   const accuracy = stats.moves ? Math.round((100 * stats.firstTry) / stats.moves) : null
+  const ready = !!edges && !!storedCards
 
   return (
     <div className="workspace">
       <section className="board-column">
         <Board
           fen={fen}
-          orientation={repertoire.color}
+          orientation={color}
           onMove={onMove}
           arrows={arrows}
           lastMove={line.at(-1)}
@@ -146,17 +239,42 @@ export function Drill({ repertoire }: { repertoire: Repertoire }) {
       </section>
 
       <section className="side-panel">
+        {review && status && (
+          <div className="panel due-bar">
+            <span><strong>{status.due}</strong> due</span>
+            <span><strong>{newLeft}</strong> new this session</span>
+            <span className="muted">{status.learned} of {status.learned + status.new} learned</span>
+          </div>
+        )}
+
         <div className="panel drill-status">
           {phase === 'idle' && (
             <>
-              <p>
-                The app plays the opponent's moves. You play your {repertoire.color} repertoire moves until the line
-                ends.
-              </p>
-              <button className="primary" onClick={startLine} disabled={!edges}>Start drilling</button>
+              {review ? (
+                <p>
+                  Lines are played from the start. The app steers towards moves that are due, and new moves are shown
+                  with an arrow the first time. Mistakes bring a move back sooner.
+                </p>
+              ) : (
+                <p>
+                  Random lines from your repertoire. The app plays the opponent; you play your {color} moves. Practice
+                  doesn't change your review schedule.
+                </p>
+              )}
+              <button className="primary" onClick={startLine} disabled={!ready}>
+                {review ? 'Start review' : 'Start practice'}
+              </button>
             </>
           )}
-          {phase === 'you' && <p className="prompt">Your move.</p>}
+          {phase === 'you' &&
+            (learning ? (
+              <div className="learn">
+                <p className="prompt">New move: play the arrow.</p>
+                {expected.map((e) => e.comment && <p key={e.id} className="comment">{e.san}: {e.comment}</p>)}
+              </div>
+            ) : (
+              <p className="prompt">Your move.</p>
+            ))}
           {phase === 'opponent' && <p className="prompt muted">Opponent is moving…</p>}
           {phase === 'done' && (
             <>
@@ -168,22 +286,42 @@ export function Drill({ repertoire }: { repertoire: Repertoire }) {
               <button className="primary" onClick={startLine}>Next line (Enter)</button>
             </>
           )}
+          {phase === 'finished' && (
+            <div className="finished">
+              <p className="prompt">All caught up.</p>
+              <p>
+                {stats.reviewed + stats.learned > 0
+                  ? `You reviewed ${stats.reviewed} move${stats.reviewed === 1 ? '' : 's'} and learned ${stats.learned} new.`
+                  : 'Nothing is due right now.'}{' '}
+                {status?.nextDue && `Next review ${formatDue(status.nextDue)}.`}
+                {status && status.new > 0 && newLeft === 0 && ` ${status.new} new moves are waiting for your next session.`}
+              </p>
+              {status && status.due + newLeft > 0 ? (
+                <button className="primary" onClick={startLine}>
+                  Continue review ({status.due + newLeft} ready)
+                </button>
+              ) : (
+                <a className="button" href={`#/drill/${repId}`}>Practice instead</a>
+              )}
+            </div>
+          )}
 
           {feedback?.kind === 'wrong' && phase === 'you' && (
             <div className="feedback wrong">
               ✗ {feedback.san} isn't in your repertoire here.{' '}
-              {showAnswer ? 'The answer is shown on the board.' : 'Try again.'}
-              {!showAnswer && (
-                <button className="link" onClick={() => setShowAnswer(true)}>Show answer</button>
+              {showAnswer || learning ? 'Follow the arrow.' : 'Try again.'}
+              {!showAnswer && !learning && (
+                <button className="link" onClick={revealAnswer}>Show answer</button>
               )}
             </div>
           )}
-          {feedback?.kind === 'right' && (
+          {feedback?.kind === 'right' && phase !== 'finished' && (
             <div className="feedback right">
               ✓ {feedback.san}
               {feedback.alternatives.length > 0 && (
                 <span className="muted"> (also in your repertoire: {feedback.alternatives.join(', ')})</span>
               )}
+              {feedback.note && <span className="muted"> {feedback.note}</span>}
               {feedback.comment && <p className="comment">{feedback.comment}</p>}
             </div>
           )}
@@ -207,11 +345,19 @@ export function Drill({ repertoire }: { repertoire: Repertoire }) {
 
         <div className="panel">
           <h3>This session</h3>
-          <dl className="stats">
-            <div><dt>Lines</dt><dd>{stats.lines}</dd></div>
-            <div><dt>Perfect lines</dt><dd>{stats.perfectLines}</dd></div>
-            <div><dt>First-try accuracy</dt><dd>{accuracy == null ? '—' : `${accuracy}%`}</dd></div>
-          </dl>
+          {review ? (
+            <dl className="stats">
+              <div><dt>Reviewed</dt><dd>{stats.reviewed}</dd></div>
+              <div><dt>Remembered</dt><dd>{stats.reviewed ? `${Math.round((100 * stats.remembered) / stats.reviewed)}%` : '—'}</dd></div>
+              <div><dt>New learned</dt><dd>{stats.learned}</dd></div>
+            </dl>
+          ) : (
+            <dl className="stats">
+              <div><dt>Lines</dt><dd>{stats.lines}</dd></div>
+              <div><dt>Perfect lines</dt><dd>{stats.perfectLines}</dd></div>
+              <div><dt>First-try accuracy</dt><dd>{accuracy == null ? '—' : `${accuracy}%`}</dd></div>
+            </dl>
+          )}
         </div>
       </section>
     </div>

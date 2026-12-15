@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { normalizeFen, playMove, type Color } from './chess'
 import { findUnreachable, type MoveEdge } from './tree'
+import type { CardRecord } from './srs'
 
 export interface Repertoire {
   id?: number
@@ -12,12 +13,19 @@ export interface Repertoire {
 class RepertoireDB extends Dexie {
   repertoires!: Table<Repertoire, number>
   moves!: Table<MoveEdge, number>
+  cards!: Table<CardRecord, [number, string]>
 
   constructor() {
     super('chess-repertoire')
     this.version(1).stores({
       repertoires: '++id, name',
       moves: '++id, repertoireId, [repertoireId+fromFen], &[repertoireId+fromFen+san]',
+    })
+    // v2: spaced-repetition cards, one per position where it's your move.
+    this.version(2).stores({
+      repertoires: '++id, name',
+      moves: '++id, repertoireId, [repertoireId+fromFen], &[repertoireId+fromFen+san]',
+      cards: '[repertoireId+fen], repertoireId',
     })
   }
 }
@@ -33,8 +41,9 @@ export function renameRepertoire(id: number, name: string) {
 }
 
 export function deleteRepertoire(id: number) {
-  return db.transaction('rw', db.repertoires, db.moves, async () => {
+  return db.transaction('rw', db.repertoires, db.moves, db.cards, async () => {
     await db.moves.where('repertoireId').equals(id).delete()
+    await db.cards.where('repertoireId').equals(id).delete()
     await db.repertoires.delete(id)
   })
 }
@@ -54,14 +63,23 @@ export async function addMove(repertoireId: number, fen: string, san: string): P
   return edge
 }
 
-/** Delete a move and anything after it that is no longer reachable. Returns how many moves were removed. */
+/**
+ * Delete a move and anything after it that is no longer reachable, plus the
+ * review cards of positions that no longer have a move. Returns how many moves were removed.
+ */
 export function deleteMove(repertoireId: number, moveId: number): Promise<number> {
-  return db.transaction('rw', db.moves, async () => {
+  return db.transaction('rw', db.moves, db.cards, async () => {
     await db.moves.delete(moveId)
     const remaining = await db.moves.where('repertoireId').equals(repertoireId).toArray()
-    const orphans = findUnreachable(remaining)
-    await db.moves.bulkDelete(orphans.map((e) => e.id!))
-    return orphans.length + 1
+    const orphans = new Set(findUnreachable(remaining))
+    await db.moves.bulkDelete([...orphans].map((e) => e.id!))
+    const positions = new Set(remaining.filter((e) => !orphans.has(e)).map((e) => e.fromFen))
+    await db.cards
+      .where('repertoireId')
+      .equals(repertoireId)
+      .filter((c) => !positions.has(c.fen))
+      .delete()
+    return orphans.size + 1
   })
 }
 
@@ -100,6 +118,10 @@ export function mergeMoves(repertoireId: number, edges: MoveEdge[]): Promise<Mer
   })
 }
 
+export function saveCard(card: CardRecord) {
+  return db.cards.put(card)
+}
+
 export function setComment(moveId: number, comment: string) {
   return db.moves.update(moveId, { comment: comment.trim() || undefined })
 }
@@ -108,32 +130,42 @@ export function setComment(moveId: number, comment: string) {
 
 export interface Backup {
   app: 'chess-repertoire'
-  version: 1
+  version: 2
   exportedAt: string
   repertoires: Repertoire[]
   moves: MoveEdge[]
+  cards: CardRecord[]
 }
 
 export async function exportAll(): Promise<Backup> {
   return {
     app: 'chess-repertoire',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     repertoires: await db.repertoires.toArray(),
     moves: await db.moves.toArray(),
+    cards: await db.cards.toArray(),
   }
 }
 
-/** Replace everything with the contents of a backup file. */
+/** Replace everything with the contents of a backup file (version 1 backups have no review history). */
 export async function importAll(data: unknown) {
   const backup = data as Partial<Backup>
   if (backup?.app !== 'chess-repertoire' || !Array.isArray(backup.repertoires) || !Array.isArray(backup.moves)) {
     throw new Error("This file isn't a repertoire backup.")
   }
-  await db.transaction('rw', db.repertoires, db.moves, async () => {
+  // JSON turns dates into strings: turn them back.
+  const cards = (backup.cards ?? []).map((c) => ({
+    ...c,
+    due: new Date(c.due),
+    ...(c.last_review ? { last_review: new Date(c.last_review) } : {}),
+  }))
+  await db.transaction('rw', db.repertoires, db.moves, db.cards, async () => {
+    await db.cards.clear()
     await db.moves.clear()
     await db.repertoires.clear()
     await db.repertoires.bulkAdd(backup.repertoires!)
     await db.moves.bulkAdd(backup.moves!)
+    await db.cards.bulkAdd(cards)
   })
 }

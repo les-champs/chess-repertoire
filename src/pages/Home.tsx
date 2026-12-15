@@ -1,16 +1,30 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Color } from '../lib/chess'
 import { createRepertoire, db, deleteRepertoire, exportAll, importAll, renameRepertoire } from '../lib/db'
+import { reviewStatus, type ReviewStatus } from '../lib/review'
+import { formatDue } from '../lib/srs'
+import type { MoveEdge } from '../lib/tree'
+import { useNow } from '../lib/useNow'
 
 export function Home() {
   const repertoires = useLiveQuery(() => db.repertoires.orderBy('name').toArray(), [])
-  const counts = useLiveQuery(async () => {
-    const keys = await db.moves.orderBy('repertoireId').keys()
-    const map = new Map<number, number>()
-    for (const k of keys) map.set(k as number, (map.get(k as number) ?? 0) + 1)
-    return map
-  }, [])
+  const data = useLiveQuery(
+    () => Promise.all([db.repertoires.toArray(), db.moves.toArray(), db.cards.toArray()]),
+    [],
+  )
+  const now = useNow()
+  const summaries = useMemo(() => {
+    if (!data) return undefined
+    const [reps, moves, cards] = data
+    const out = new Map<number, { moves: number; status: ReviewStatus }>()
+    for (const r of reps) {
+      const edges: MoveEdge[] = moves.filter((m) => m.repertoireId === r.id)
+      const cardMap = new Map(cards.filter((c) => c.repertoireId === r.id).map((c) => [c.fen, c]))
+      out.set(r.id!, { moves: edges.length, status: reviewStatus(edges, cardMap, r.color, now) })
+    }
+    return out
+  }, [data, now])
 
   const [name, setName] = useState('')
   const [color, setColor] = useState<Color>('white')
@@ -51,17 +65,32 @@ export function Home() {
         <h2>Your repertoires</h2>
         {repertoires?.length === 0 && <p className="muted">None yet. Create your first one below.</p>}
         <ul className="rep-list">
-          {repertoires?.map((r) => (
+          {repertoires?.map((r) => {
+            const summary = summaries?.get(r.id!)
+            const st = summary?.status
+            return (
             <li key={r.id}>
               <span className={`color-dot ${r.color}`} title={`Playing ${r.color}`} />
               <div className="rep-info">
                 <strong>{r.name}</strong>
                 <span className="muted">
-                  {r.color === 'white' ? 'White' : 'Black'} · {counts?.get(r.id!) ?? 0} moves
+                  {r.color === 'white' ? 'White' : 'Black'} · {summary?.moves ?? 0} moves
+                  {st && st.learned + st.new > 0 && (
+                    <>
+                      {' · '}
+                      {st.due > 0 && <span className="due-count">{st.due} due</span>}
+                      {st.due > 0 && st.new > 0 && ', '}
+                      {st.new > 0 && `${st.new} new`}
+                      {st.due === 0 && st.new === 0 && (st.nextDue ? `next review ${formatDue(st.nextDue)}` : 'all learned')}
+                    </>
+                  )}
                 </span>
               </div>
               <a className="button" href={`#/build/${r.id}`}>Build</a>
-              <a className="button primary" href={`#/drill/${r.id}`}>Drill</a>
+              <a className="button" href={`#/drill/${r.id}`}>Practice</a>
+              <a className={`button${st && st.due + st.new > 0 ? ' primary' : ''}`} href={`#/review/${r.id}`}>
+                Review{st && st.due > 0 ? ` (${st.due})` : ''}
+              </a>
               <button
                 className="icon"
                 title="Rename"
@@ -80,7 +109,8 @@ export function Home() {
                 ✕
               </button>
             </li>
-          ))}
+            )
+          })}
         </ul>
       </section>
 
