@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Arrow } from 'react-chessboard'
 import { Board } from '../components/Board'
@@ -30,7 +30,7 @@ export const NEW_PER_SESSION = 10
 
 const EMPTY_STATS = { lines: 0, perfectLines: 0, moves: 0, firstTry: 0, reviewed: 0, remembered: 0, learned: 0 }
 
-export function Drill({ repertoire, mode }: { repertoire: Repertoire; mode: DrillMode }) {
+export function Drill({ repertoire, mode, nav }: { repertoire: Repertoire; mode: DrillMode; nav: ReactNode }) {
   const repId = repertoire.id!
   const color = repertoire.color
   const review = mode === 'review'
@@ -227,7 +227,9 @@ export function Drill({ repertoire, mode }: { repertoire: Repertoire; mode: Dril
   const ready = !!edges && !!storedCards
 
   return (
-    <div className="workspace">
+    <div className="workspace with-menu">
+      <aside className="menu-column">{nav}</aside>
+
       <section className="board-column">
         <Board
           fen={fen}

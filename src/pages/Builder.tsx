@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Arrow } from 'react-chessboard'
 import { Board } from '../components/Board'
@@ -22,7 +22,7 @@ import type { ExplorerSource } from '../lib/explorer'
 import { useEngine } from '../lib/useEngine'
 import { useStoredState } from '../lib/useStoredState'
 
-export function Builder({ repertoire }: { repertoire: Repertoire }) {
+export function Builder({ repertoire, nav }: { repertoire: Repertoire; nav: ReactNode }) {
   const repId = repertoire.id!
   const edges = useLiveQuery(() => db.moves.where('repertoireId').equals(repId).toArray(), [repId])
   const idx = useMemo(() => indexEdges(edges ?? []), [edges])
@@ -35,7 +35,6 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
   const [engineOn, setEngineOn] = useStoredState('panel-engine', false)
   const [explorerOn, setExplorerOn] = useStoredState('panel-explorer', false)
   const [explorerSource, setExplorerSource] = useStoredState<ExplorerSource>('explorer-source', 'masters')
-  const [treeOpen, setTreeOpen] = useStoredState('panel-repertoire', true)
   const [optionsOpen, setOptionsOpen] = useStoredState('panel-options', true)
   const [moveOpen, setMoveOpen] = useStoredState('panel-move', true)
 
@@ -109,25 +108,10 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
   }
 
   return (
-    <div className="workspace">
-      <section className="board-column">
-        <Board
-          fen={fen}
-          orientation={flipped ? (repertoire.color === 'white' ? 'black' : 'white') : repertoire.color}
-          onMove={onMove}
-          arrows={arrows}
-          lastMove={played.at(-1)}
-        />
-        <div className="board-controls">
-          <button onClick={() => setPath([])} disabled={!path.length} title="Start (Home)">⏮</button>
-          <button onClick={back} disabled={!path.length} title="Back (←)">◀</button>
-          <button onClick={forward} disabled={!options.length} title="Forward (→)">▶</button>
-          <button onClick={() => setFlipped((f) => !f)} title="Flip board">⇅</button>
-        </div>
-        <div className="board-controls panel-tabs">
-          <button onClick={() => setTreeOpen(!treeOpen)} className={treeOpen ? 'active' : ''} title="Current line in the repertoire">
-            Repertoire
-          </button>
+    <div className="workspace with-menu builder">
+      <aside className="menu-column">
+        {nav}
+        <div className="panel-tabs">
           <button onClick={() => setOptionsOpen(!optionsOpen)} className={optionsOpen ? 'active' : ''} title="Moves stored from this position">
             Next moves
           </button>
@@ -144,20 +128,34 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
             Import PGN…
           </button>
         </div>
+      </aside>
+
+      <section className="board-column">
+        <Board
+          fen={fen}
+          orientation={flipped ? (repertoire.color === 'white' ? 'black' : 'white') : repertoire.color}
+          onMove={onMove}
+          arrows={arrows}
+          lastMove={played.at(-1)}
+        />
+        <div className="board-controls">
+          <button onClick={() => setPath([])} disabled={!path.length} title="Start (Home)">⏮</button>
+          <button onClick={back} disabled={!path.length} title="Back (←)">◀</button>
+          <button onClick={forward} disabled={!options.length} title="Forward (→)">▶</button>
+          <button onClick={() => setFlipped((f) => !f)} title="Flip board">⇅</button>
+        </div>
       </section>
 
       <section className="side-panel">
         {showImport && <ImportPanel repertoireId={repId} onClose={() => setImportOpen(false)} onImported={() => setImportOpen(true)} />}
 
-        {treeOpen && (
-          <div className="panel">
-            <h3>Repertoire</h3>
-            <MoveTree idx={idx} currentPath={path} onSelect={setPath} />
-            <p className="hint">
-              {mine ? 'Your move.' : "Opponent's move."} Play a move on the board to add it to the repertoire.
-            </p>
-          </div>
-        )}
+        <div className="panel">
+          <h3>Repertoire</h3>
+          <MoveTree idx={idx} currentPath={path} onSelect={setPath} />
+          <p className="hint">
+            {mine ? 'Your move.' : "Opponent's move."} Play a move on the board to add it to the repertoire.
+          </p>
+        </div>
 
         {optionsOpen && (
           <div className="panel">

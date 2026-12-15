@@ -32,29 +32,36 @@ export function MoveTree({ idx, currentPath, onSelect }: Props) {
 
   return (
     <div className="move-tree">
-      <div className="tree-line">
-        <button
-          className={`tree-move${ply === 0 ? ' current' : ''}`}
-          onClick={() => onSelect([])}
-          title="Back to the starting position"
-        >
-          Start
-        </button>
-        {currentPath.map((san, i) => {
-          const isCurrent = i === ply - 1
-          return (
-            <button
-              key={i}
-              className={`tree-move on-line${isCurrent ? ' current' : ''}`}
-              onClick={() => onSelect(currentPath.slice(0, i + 1))}
-            >
-              <span className="num">{moveNumberLabel(i, i === 0)}</span>
-              {san}
-              {marks[i]}
-            </button>
-          )
-        })}
-      </div>
+      <button
+        className={`tree-move tree-start${ply === 0 ? ' current' : ''}`}
+        onClick={() => onSelect([])}
+        title="Back to the starting position"
+      >
+        Start
+      </button>
+      {currentPath.length > 0 && (
+        <div className="tree-rows">
+          {Array.from({ length: Math.ceil(currentPath.length / 2) }, (_, row) => (
+            <div className="tree-row" key={row}>
+              <span className="num">{row + 1}.</span>
+              {[row * 2, row * 2 + 1].map((i) =>
+                i < currentPath.length ? (
+                  <button
+                    key={i}
+                    className={`tree-move on-line${i === ply - 1 ? ' current' : ''}`}
+                    onClick={() => onSelect(currentPath.slice(0, i + 1))}
+                  >
+                    {currentPath[i]}
+                    {marks[i]}
+                  </button>
+                ) : (
+                  <span key={i} />
+                ),
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       {next.length === 0 ? (
         <p className="muted small">End of the line.</p>
       ) : (
