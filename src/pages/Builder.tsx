@@ -35,6 +35,7 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
   const [engineOn, setEngineOn] = useStoredState('panel-engine', false)
   const [explorerOn, setExplorerOn] = useStoredState('panel-explorer', false)
   const [explorerSource, setExplorerSource] = useStoredState<ExplorerSource>('explorer-source', 'masters')
+  const [treeOpen, setTreeOpen] = useStoredState('panel-repertoire', true)
 
   // Positions along the current path.
   const played = useMemo(() => {
@@ -273,8 +274,13 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
         )}
 
         <div className="panel">
-          <h3>Repertoire</h3>
-          <MoveTree idx={idx} currentPath={path} onSelect={setPath} />
+          <div className="panel-header">
+            <h3>Repertoire</h3>
+            <button className="link" onClick={() => setTreeOpen(!treeOpen)} aria-expanded={treeOpen}>
+              {treeOpen ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          {treeOpen && <MoveTree idx={idx} currentPath={path} onSelect={setPath} />}
         </div>
       </section>
     </div>

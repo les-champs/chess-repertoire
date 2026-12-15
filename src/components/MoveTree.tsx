@@ -1,6 +1,5 @@
-import type { ReactNode } from 'react'
-import { moveNumberLabel, normalizeFen, START_FEN } from '../lib/chess'
-import type { EdgeIndex, MoveEdge } from '../lib/tree'
+import { moveNumberLabel, playMove, START_FEN } from '../lib/chess'
+import { movesFrom, type EdgeIndex } from '../lib/tree'
 
 interface Props {
   idx: EdgeIndex
@@ -10,72 +9,68 @@ interface Props {
 }
 
 /**
- * The whole repertoire as an outline: a line continues inline while there is
- * only one move, and splits into indented branches where there are several.
- * A position already shown elsewhere (a transposition) is marked, not repeated.
+ * The current line only: the moves played so far (click one to go back to
+ * it), then the repertoire moves that can come next from here.
  */
 export function MoveTree({ idx, currentPath, onSelect }: Props) {
-  const shown = new Set<string>([normalizeFen(START_FEN)])
-  const currentKey = currentPath.join(' ')
+  // Walk the line to its end position, to find the moves that can come next.
+  let fen = START_FEN
+  for (const san of currentPath) {
+    const p = playMove(fen, san)
+    if (!p) break
+    fen = p.fen
+  }
+  const next = movesFrom(idx, fen)
+  const ply = currentPath.length
 
-  function moveButton(edge: MoveEdge, path: string[], ply: number, startOfLine: boolean): ReactNode {
-    const key = path.join(' ')
-    const isCurrent = key === currentKey
-    const onCurrentLine = isCurrent || currentKey.startsWith(key + ' ')
-    return (
-      <button
-        key={edge.id ?? path.join(' ')}
-        className={`tree-move${isCurrent ? ' current' : ''}${onCurrentLine ? ' on-line' : ''}`}
-        onClick={() => onSelect(path)}
-        title={edge.comment}
-      >
-        <span className="num">{moveNumberLabel(ply, startOfLine)}</span>
-        {edge.san}
-        {edge.comment && <span className="has-comment">•</span>}
-      </button>
-    )
+  if (ply === 0 && next.length === 0) {
+    return <p className="muted">No moves yet. Play a move on the board to start.</p>
   }
 
-  function renderLine(fen: string, path: string[], ply: number, startOfLine: boolean): ReactNode[] {
-    const out: ReactNode[] = []
-    let children = idx.get(fen) ?? []
-    // Follow single-move stretches inline.
-    while (children.length === 1) {
-      const edge = children[0]
-      path = [...path, edge.san]
-      out.push(moveButton(edge, path, ply, startOfLine))
-      startOfLine = false
-      ply++
-      if (shown.has(edge.toFen)) {
-        if ((idx.get(edge.toFen) ?? []).length) out.push(<span key={`t-${path.join(' ')}`} className="transposes">(transposes)</span>)
-        return out
-      }
-      shown.add(edge.toFen)
-      children = idx.get(edge.toFen) ?? []
-    }
-    if (children.length > 1) {
-      out.push(
-        <ul key={`b-${path.join(' ')}`} className="tree-branches">
-          {children.map((edge) => {
-            const branchPath = [...path, edge.san]
-            const seen = shown.has(edge.toFen)
-            shown.add(edge.toFen)
-            return (
-              <li key={edge.id}>
-                {moveButton(edge, branchPath, ply, true)}
-                {seen
-                  ? (idx.get(edge.toFen) ?? []).length > 0 && <span className="transposes">(transposes)</span>
-                  : renderLine(edge.toFen, branchPath, ply + 1, false)}
-              </li>
-            )
-          })}
-        </ul>,
-      )
-    }
-    return out
-  }
-
-  const content = renderLine(normalizeFen(START_FEN), [], 0, true)
-  if (content.length === 0) return <p className="muted">No moves yet. Play a move on the board to start.</p>
-  return <div className="move-tree">{content}</div>
+  return (
+    <div className="move-tree">
+      <div className="tree-line">
+        <button
+          className={`tree-move${ply === 0 ? ' current' : ''}`}
+          onClick={() => onSelect([])}
+          title="Back to the starting position"
+        >
+          Start
+        </button>
+        {currentPath.map((san, i) => {
+          const isCurrent = i === ply - 1
+          return (
+            <button
+              key={i}
+              className={`tree-move on-line${isCurrent ? ' current' : ''}`}
+              onClick={() => onSelect(currentPath.slice(0, i + 1))}
+            >
+              <span className="num">{moveNumberLabel(i, i === 0)}</span>
+              {san}
+            </button>
+          )
+        })}
+      </div>
+      {next.length === 0 ? (
+        <p className="muted small">End of the line.</p>
+      ) : (
+        <div className="tree-next">
+          <span className="muted small">Next:</span>
+          {next.map((edge) => (
+            <button
+              key={edge.id ?? edge.san}
+              className="tree-move"
+              onClick={() => onSelect([...currentPath, edge.san])}
+              title={edge.comment}
+            >
+              <span className="num">{moveNumberLabel(ply, true)}</span>
+              {edge.san}
+              {edge.mark}
+              {edge.comment && <span className="has-comment">•</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }

@@ -126,14 +126,16 @@ textarea { resize: vertical; }
 
 /* Move tree */
 .move-tree { font-size: 0.93rem; max-height: 50vh; overflow: auto; line-height: 1.7; }
-.tree-branches { list-style: none; margin: 0.1rem 0 0.1rem 0.4rem; padding-left: 0.8rem; border-left: 2px solid var(--border); }
+.move-tree { margin-top: 0.6rem; }
+.tree-line, .tree-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem; }
+.tree-next { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid var(--border); }
+.tree-next > .muted { margin-right: 0.3rem; }
 .tree-move { border: none; background: none; padding: 0 0.25rem; border-radius: 4px; font-size: inherit; }
 .tree-move:hover { background: var(--hover); }
 .tree-move.on-line { font-weight: 600; }
 .tree-move.current { background: var(--accent); color: var(--accent-text); }
 .tree-move.current .num { color: inherit; }
 .has-comment { color: var(--theirs); margin-left: 1px; }
-.transposes { color: var(--muted); font-size: 0.8rem; font-style: italic; margin-left: 0.3rem; }
 
 /* Drill */
 .drill-status .prompt { font-size: 1.1rem; font-weight: 600; }
