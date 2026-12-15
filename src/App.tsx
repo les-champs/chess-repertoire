@@ -4,6 +4,7 @@ import { db } from './lib/db'
 import { Home } from './pages/Home'
 import { Builder } from './pages/Builder'
 import { Drill } from './pages/Drill'
+import { BoardStylePicker } from './components/BoardStylePicker'
 
 type Route = { page: 'home' } | { page: 'build' | 'drill' | 'review'; id: number }
 
@@ -40,6 +41,7 @@ export default function App() {
             <a href={`#/drill/${repertoire.id}`} className={route.page === 'drill' ? 'active' : ''}>Practice</a>
           </nav>
         )}
+        <BoardStylePicker />
       </header>
       <main>
         {route.page === 'home' && <Home />}
