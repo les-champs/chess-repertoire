@@ -7,15 +7,20 @@ import { ImportPanel } from '../components/ImportPanel'
 import { EnginePanel } from '../components/EnginePanel'
 import { ExplorerPanel } from '../components/ExplorerPanel'
 import { isGameOver, moveNumberLabel, playMove, sideToMove, START_FEN, type PlayedMove } from '../lib/chess'
-import { addMove, db, deleteMove, setComment, type Repertoire } from '../lib/db'
+import { addMove, db, deleteMove, makeMainline, setArrowColor, setComment, setMark, type Repertoire } from '../lib/db'
+import {
+  ARROW_COLOR_NAMES,
+  ARROW_COLORS,
+  arrowColorFor,
+  autoArrowColor,
+  ENGINE_ARROW,
+  MARK_NAMES,
+  MARKS,
+} from '../lib/arrows'
 import { edgesRemovedByDeleting, indexEdges, movesFrom } from '../lib/tree'
 import type { ExplorerSource } from '../lib/explorer'
 import { useEngine } from '../lib/useEngine'
 import { useStoredState } from '../lib/useStoredState'
-
-const MY_ARROW = 'rgba(32, 140, 80, 0.8)'
-const THEIR_ARROW = 'rgba(214, 120, 30, 0.75)'
-const ENGINE_ARROW = 'rgba(60, 120, 220, 0.75)'
 
 export function Builder({ repertoire }: { repertoire: Repertoire }) {
   const repId = repertoire.id!
@@ -47,15 +52,18 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
   const prevFen = played.at(-2)?.fen ?? START_FEN
   const mine = sideToMove(fen) === repertoire.color
   const options = movesFrom(idx, fen)
-  const currentEdge = played.length ? movesFrom(idx, prevFen).find((e) => e.san === path.at(-1)) : undefined
+  const prevOptions = played.length ? movesFrom(idx, prevFen) : []
+  const currentEdge = prevOptions.find((e) => e.san === path.at(-1))
+  const currentIsMainline = !!currentEdge && prevOptions[0] === currentEdge
 
   const inRepertoire = new Set(options.map((e) => e.san))
   const engine = useEngine(fen, engineOn)
   const gameOver = played.length > 0 && !engine.lines.length && isGameOver(fen)
 
-  const arrows: Arrow[] = options.flatMap((e) => {
+  // The first move stored at a position is its main line; the rest are side lines.
+  const arrows: Arrow[] = options.flatMap((e, i) => {
     const p = playMove(fen, e.san)
-    return p ? [{ startSquare: p.from, endSquare: p.to, color: mine ? MY_ARROW : THEIR_ARROW }] : []
+    return p ? [{ startSquare: p.from, endSquare: p.to, color: arrowColorFor(e, i === 0) }] : []
   })
   const bestUci = engineOn ? engine.lines[0]?.pv[0] : undefined
   if (bestUci) {
@@ -136,6 +144,7 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
                 <button key={i} className="line-move" onClick={() => setPath(path.slice(0, i + 1))}>
                   <span className="num">{moveNumberLabel(i, i === 0)}</span>
                   {san}
+                  {played[i] && movesFrom(idx, played[i - 1]?.fen ?? START_FEN).find((e) => e.san === san)?.mark}
                 </button>
               ))
             )}
@@ -153,10 +162,20 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
             <ul className="option-list">
               {options.map((e, i) => (
                 <li key={e.id}>
-                  <button className={`chip ${mine ? 'mine' : 'theirs'}`} onClick={() => setPath([...path, e.san])}>
+                  <button
+                    className="chip"
+                    style={{ borderLeftColor: arrowColorFor(e, i === 0) }}
+                    onClick={() => setPath([...path, e.san])}
+                  >
                     {e.san}
+                    {e.mark}
                   </button>
                   {e.comment && <span className="comment-preview">{e.comment}</span>}
+                  {i > 0 && (
+                    <button className="icon" onClick={() => makeMainline(e.id!)} title={`Make ${e.san} the main line`}>
+                      ★
+                    </button>
+                  )}
                   <button className="icon danger" onClick={() => remove(i)} title={`Delete ${e.san}`}>
                     ✕
                   </button>
@@ -173,8 +192,56 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
 
         {currentEdge && (
           <div className="panel">
-            <h3>Note on {path.at(-1)}</h3>
+            <h3>
+              <span className="move-name">{path.at(-1)}{currentEdge.mark}</span> · {currentIsMainline ? 'main line' : 'side line'}
+            </h3>
+            {!currentIsMainline && (
+              <button className="make-main" onClick={() => makeMainline(currentEdge.id!)}>
+                Make this the main line
+              </button>
+            )}
+            <div className="move-settings">
+              <span className="setting-label">Mark</span>
+              <div className="segmented">
+                <button className={!currentEdge.mark ? 'active' : ''} onClick={() => setMark(currentEdge.id!, undefined)}>
+                  None
+                </button>
+                {MARKS.map((m) => (
+                  <button
+                    key={m}
+                    className={currentEdge.mark === m ? 'active' : ''}
+                    onClick={() => setMark(currentEdge.id!, m)}
+                    title={MARK_NAMES[m]}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <span className="setting-label">Arrow</span>
+              <div className="color-dots">
+                <button
+                  className={`color-dot auto${!currentEdge.arrowColor ? ' active' : ''}`}
+                  style={{ background: ARROW_COLORS[autoArrowColor(currentEdge, currentIsMainline)] }}
+                  onClick={() => setArrowColor(currentEdge.id!, undefined)}
+                  title="Automatic: green main line, blue side line, yellow inaccuracy, red mistake/blunder"
+                >
+                  Auto
+                </button>
+                {ARROW_COLOR_NAMES.map((c) => (
+                  <button
+                    key={c}
+                    className={`color-dot${currentEdge.arrowColor === c ? ' active' : ''}`}
+                    style={{ background: ARROW_COLORS[c] }}
+                    onClick={() => setArrowColor(currentEdge.id!, c)}
+                    title={c[0].toUpperCase() + c.slice(1)}
+                    aria-label={c}
+                  />
+                ))}
+              </div>
+            </div>
+            <label className="setting-label" htmlFor={`note-${currentEdge.id}`}>Note</label>
             <textarea
+              id={`note-${currentEdge.id}`}
               key={currentEdge.id}
               defaultValue={currentEdge.comment ?? ''}
               placeholder="Ideas, plans, traps to remember…"

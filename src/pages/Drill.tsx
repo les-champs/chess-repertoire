@@ -8,6 +8,7 @@ import { expectedMoves, pickOpponentMove } from '../lib/drill'
 import { countEligibleAhead, myPositions, pickReviewReply, reviewStatus, type Eligible } from '../lib/review'
 import { formatDue, isDue, schedule, type Card, type Outcome } from '../lib/srs'
 import { indexEdges, movesFrom } from '../lib/tree'
+import { arrowColorFor } from '../lib/arrows'
 import { useNow } from '../lib/useNow'
 
 /**
@@ -26,7 +27,6 @@ type Feedback =
 const MAX_PLIES = 200
 const OPPONENT_DELAY_MS = 450
 export const NEW_PER_SESSION = 10
-const ANSWER_ARROW = 'rgba(32, 140, 80, 0.85)'
 
 const EMPTY_STATS = { lines: 0, perfectLines: 0, moves: 0, firstTry: 0, reviewed: 0, remembered: 0, learned: 0 }
 
@@ -204,7 +204,8 @@ export function Drill({ repertoire, mode }: { repertoire: Repertoire; mode: Dril
     showAnswer || learning
       ? expected.flatMap((e) => {
           const p = playMove(fen, e.san)
-          return p ? [{ startSquare: p.from, endSquare: p.to, color: ANSWER_ARROW }] : []
+          const isMainline = movesFrom(idx, fen)[0]?.id === e.id
+          return p ? [{ startSquare: p.from, endSquare: p.to, color: arrowColorFor(e, isMainline) }] : []
         })
       : []
 

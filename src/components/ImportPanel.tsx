@@ -96,6 +96,8 @@ export function ImportPanel({ repertoireId, onClose, onImported }: Props) {
             {outcome.result.alreadyThere > 0 && ` ${outcome.result.alreadyThere} were already in your repertoire.`}
             {outcome.result.notesAdded > 0 &&
               ` Added notes to ${outcome.result.notesAdded} existing move${outcome.result.notesAdded === 1 ? '' : 's'}.`}
+            {outcome.result.marksAdded > 0 &&
+              ` Marked ${outcome.result.marksAdded} existing move${outcome.result.marksAdded === 1 ? '' : 's'} as inaccuracies/mistakes.`}
           </p>
           {warnings.length > 0 && (
             <ul className="warnings">

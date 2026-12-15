@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie'
 import { normalizeFen, playMove, type Color } from './chess'
 import { findUnreachable, type MoveEdge } from './tree'
 import type { CardRecord } from './srs'
+import type { ArrowColor, MoveMark } from './arrows'
 
 export interface Repertoire {
   id?: number
@@ -87,15 +88,16 @@ export interface MergeResult {
   added: number
   alreadyThere: number
   notesAdded: number
+  marksAdded: number
 }
 
 /**
  * Merge moves (e.g. from a PGN) into a repertoire. Existing moves are kept;
- * a note is only filled in where the move doesn't have one yet.
+ * a note or mark is only filled in where the move doesn't have one yet.
  */
 export function mergeMoves(repertoireId: number, edges: MoveEdge[]): Promise<MergeResult> {
   return db.transaction('rw', db.moves, async () => {
-    const result: MergeResult = { added: 0, alreadyThere: 0, notesAdded: 0 }
+    const result: MergeResult = { added: 0, alreadyThere: 0, notesAdded: 0, marksAdded: 0 }
     const current = await db.moves.where('repertoireId').equals(repertoireId).toArray()
     const existing = new Map(current.map((e) => [`${e.fromFen}|${e.san}`, e]))
     const toAdd: MoveEdge[] = []
@@ -111,6 +113,10 @@ export function mergeMoves(repertoireId: number, edges: MoveEdge[]): Promise<Mer
         await db.moves.update(found.id!, { comment: edge.comment })
         result.notesAdded++
       }
+      if (edge.mark && !found.mark) {
+        await db.moves.update(found.id!, { mark: edge.mark })
+        result.marksAdded++
+      }
     }
     await db.moves.bulkAdd(toAdd)
     result.added = toAdd.length
@@ -120,6 +126,24 @@ export function mergeMoves(repertoireId: number, edges: MoveEdge[]): Promise<Mer
 
 export function saveCard(card: CardRecord) {
   return db.cards.put(card)
+}
+
+export function setMark(moveId: number, mark: MoveMark | undefined) {
+  return db.moves.update(moveId, { mark })
+}
+
+export function setArrowColor(moveId: number, arrowColor: ArrowColor | undefined) {
+  return db.moves.update(moveId, { arrowColor })
+}
+
+/** Make a move the main line at its position (and no longer any of its siblings). */
+export function makeMainline(moveId: number) {
+  return db.transaction('rw', db.moves, async () => {
+    const edge = await db.moves.get(moveId)
+    if (!edge) return
+    const siblings = await db.moves.where('[repertoireId+fromFen]').equals([edge.repertoireId, edge.fromFen]).toArray()
+    await db.moves.bulkUpdate(siblings.map((e) => ({ key: e.id!, changes: { main: e.id === moveId ? true : undefined } })))
+  })
 }
 
 export function setComment(moveId: number, comment: string) {

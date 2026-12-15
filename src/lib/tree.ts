@@ -1,4 +1,5 @@
 import { normalizeFen, START_FEN } from './chess'
+import type { ArrowColor, MoveMark } from './arrows'
 
 /** One move in a repertoire: from one position to another. Positions are normalized FENs. */
 export interface MoveEdge {
@@ -8,6 +9,12 @@ export interface MoveEdge {
   toFen: string
   san: string
   comment?: string
+  /** Inaccuracy, mistake or blunder. */
+  mark?: MoveMark
+  /** Arrow color picked by the user; otherwise it follows the mark and main/side line. */
+  arrowColor?: ArrowColor
+  /** Chosen as the main line here; otherwise the first move stored at the position is. */
+  main?: boolean
 }
 
 export type EdgeIndex = Map<string, MoveEdge[]>
@@ -18,6 +25,10 @@ export function indexEdges(edges: MoveEdge[]): EdgeIndex {
     const list = idx.get(e.fromFen)
     if (list) list.push(e)
     else idx.set(e.fromFen, [e])
+  }
+  // A move chosen as the main line goes first; the rest keep the order they were added in.
+  for (const list of idx.values()) {
+    if (list.some((e) => e.main)) list.sort((a, b) => Number(!!b.main) - Number(!!a.main))
   }
   return idx
 }

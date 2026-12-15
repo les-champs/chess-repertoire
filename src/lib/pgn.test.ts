@@ -108,7 +108,7 @@ describe('mergeMoves', () => {
 
     const { edges } = pgnToEdges('1. e4 { Imported note } c6 { Solid } 2. d4 *', rep)
     const result = await mergeMoves(rep, edges)
-    expect(result).toEqual({ added: 2, alreadyThere: 1, notesAdded: 0 })
+    expect(result).toEqual({ added: 2, alreadyThere: 1, notesAdded: 0, marksAdded: 0 })
 
     const all = await db.moves.toArray()
     expect(all.find((m) => m.san === 'e4')!.comment).toBe('My own note')
@@ -119,6 +119,7 @@ describe('mergeMoves', () => {
       added: 0,
       alreadyThere: 3,
       notesAdded: 0,
+      marksAdded: 0,
     })
   })
 })

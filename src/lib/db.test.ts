@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addMove, createRepertoire, db, deleteMove, deleteRepertoire, exportAll, importAll } from './db'
+import { addMove, createRepertoire, db, deleteMove, deleteRepertoire, exportAll, importAll, makeMainline } from './db'
 import { playMove, START_FEN } from './chess'
+import { indexEdges, movesFrom } from './tree'
 
 async function addLine(repId: number, sans: string[]) {
   let fen = START_FEN
@@ -56,5 +57,25 @@ describe('database', () => {
 
   it('rejects files that are not backups', async () => {
     await expect(importAll({ hello: 'world' })).rejects.toThrow()
+  })
+})
+
+describe('makeMainline', () => {
+  it('puts the chosen move first and keeps only one main line', async () => {
+    const rep = await createRepertoire('Main line test', 'white')
+    await addLine(rep, ['e4'])
+    await addLine(rep, ['d4'])
+    await addLine(rep, ['c4'])
+    const first = async () => movesFrom(indexEdges(await db.moves.where('repertoireId').equals(rep).toArray()), START_FEN).map((e) => e.san)
+    expect(await first()).toEqual(['e4', 'd4', 'c4'])
+
+    const c4 = (await db.moves.where('repertoireId').equals(rep).toArray()).find((e) => e.san === 'c4')!
+    await makeMainline(c4.id!)
+    expect(await first()).toEqual(['c4', 'e4', 'd4'])
+
+    const d4 = (await db.moves.where('repertoireId').equals(rep).toArray()).find((e) => e.san === 'd4')!
+    await makeMainline(d4.id!)
+    expect(await first()).toEqual(['d4', 'e4', 'c4'])
+    expect((await db.moves.where('repertoireId').equals(rep).toArray()).filter((e) => e.main)).toHaveLength(1)
   })
 })

@@ -1,10 +1,13 @@
 import { normalizeFen, playMove, START_FEN } from './chess'
 import type { MoveEdge } from './tree'
+import { parseMark, type MoveMark } from './arrows'
 
 /** A move in a PGN, with the moves that can follow it (main line first, then side lines). */
 export interface PgnNode {
   san: string
   comment?: string
+  /** Inaccuracy/mistake/blunder, from "?!"/"?"/"??" or a NAG. */
+  mark?: MoveMark
   children: PgnNode[]
 }
 
@@ -20,7 +23,8 @@ type Token =
   | { type: 'open' }
   | { type: 'close' }
   | { type: 'result' }
-  | { type: 'move'; san: string }
+  | { type: 'move'; san: string; mark?: MoveMark }
+  | { type: 'nag'; mark?: MoveMark }
 
 const RESULTS = new Set(['1-0', '0-1', '1/2-1/2', '½-½', '*'])
 
@@ -60,9 +64,11 @@ function tokenize(text: string): Token[] {
       tokens.push({ type: 'close' })
       i++
     } else if (ch === '$') {
-      // NAG such as $1: skip
-      i++
-      while (i < text.length && /\d/.test(text[i])) i++
+      // NAG such as $2 (mistake). Only the bad-move ones are kept.
+      let j = i + 1
+      while (j < text.length && /\d/.test(text[j])) j++
+      tokens.push({ type: 'nag', mark: parseMark(text.slice(i, j)) })
+      i = j
     } else {
       let j = i
       while (j < text.length && !/[\s(){};[]/.test(text[j])) j++
@@ -73,12 +79,13 @@ function tokenize(text: string): Token[] {
         continue
       }
       // Strip move numbers ("1.", "12...", "1.e4") and annotation marks ("!?", "?!", "!!").
-      const san = word
-        .replace(/^\d+\.+/, '')
+      const noNumber = word.replace(/^\d+\.+/, '')
+      const markText = /[!?‼⁇⁈⁉□]+$/u.exec(noNumber)?.[0]
+      const san = noNumber
         .replace(/[!?‼⁇⁈⁉□]+$/u, '')
         .replace(/^0-0-0/, 'O-O-O')
         .replace(/^0-0/, 'O-O')
-      if (san) tokens.push({ type: 'move', san })
+      if (san) tokens.push({ type: 'move', san, mark: markText ? parseMark(markText) : undefined })
     }
   }
   return tokens
@@ -119,7 +126,7 @@ export function parsePgn(text: string): PgnGame[] {
         hasContent = true
         break
       case 'move': {
-        const node: BuildNode = { san: t.san, children: [], parent: cur }
+        const node: BuildNode = { san: t.san, ...(t.mark ? { mark: t.mark } : {}), children: [], parent: cur }
         cur.children.push(node)
         cur = node
         hasContent = true
@@ -132,6 +139,9 @@ export function parsePgn(text: string): PgnGame[] {
         break
       case 'close':
         if (stack.length) cur = stack.pop()!
+        break
+      case 'nag':
+        if (t.mark && cur !== root) cur.mark = t.mark
         break
       case 'comment': {
         const c = cleanComment(t.text)
@@ -148,6 +158,7 @@ export function parsePgn(text: string): PgnGame[] {
   const strip = (n: PgnNode): PgnNode => ({
     san: n.san,
     ...(n.comment ? { comment: n.comment } : {}),
+    ...(n.mark ? { mark: n.mark } : {}),
     children: n.children.map(strip),
   })
   return games
@@ -217,6 +228,7 @@ export function pgnToEdges(text: string, repertoireId: number): PgnImportResult 
         const existing = byKey.get(key)
         if (existing) {
           if (node.comment && !existing.comment) existing.comment = node.comment
+          if (node.mark && !existing.mark) existing.mark = node.mark
         } else {
           byKey.set(key, {
             repertoireId,
@@ -224,6 +236,7 @@ export function pgnToEdges(text: string, repertoireId: number): PgnImportResult 
             toFen: normalizeFen(played.fen),
             san: played.san,
             ...(node.comment ? { comment: node.comment } : {}),
+            ...(node.mark ? { mark: node.mark } : {}),
           })
         }
         walk(node.children, played.fen, ply + 1, [...line, played.san])

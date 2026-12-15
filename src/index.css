@@ -221,3 +221,19 @@ textarea { resize: vertical; }
 .swatch-pieces img { width: 34px; height: 34px; }
 .swatch-glyphs { font-size: 1.9rem; line-height: 1; }
 .swatch-name { font-size: 0.75rem; }
+
+/* Mark and arrow color for the selected move (builder) */
+.move-settings { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 0.8rem; align-items: center; margin-bottom: 0.8rem; }
+.setting-label { font-size: 0.85rem; color: var(--muted); }
+label.setting-label { display: block; margin-bottom: 0.3rem; }
+.segmented > button { border: none; border-radius: 0; padding: 0.3rem 0.7rem; font-weight: 600; }
+.segmented > button + button { border-left: 1px solid var(--border); }
+.segmented > button.active { background: var(--accent); color: var(--accent-text); }
+.color-dots { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.color-dot { width: 1.7rem; height: 1.7rem; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+.color-dot.auto { width: auto; border-radius: 999px; padding: 0 0.6rem; color: #fff; font-size: 0.8rem; font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.color-dot.active { border-color: var(--text, currentColor); box-shadow: 0 0 0 2px var(--panel, #fff) inset; }
+.move-settings .segmented { justify-self: start; }
+h3 .move-name { text-transform: none; font-size: 1rem; letter-spacing: 0; }
+.option-list .icon + .icon { margin-left: 0; }
+.make-main { margin-bottom: 0.8rem; }
