@@ -63,3 +63,8 @@ export function moveNumberLabel(ply: number, forceBlackNumber = false): string {
 export function isGameOver(fen: string): boolean {
   return new Chess(fen).isGameOver()
 }
+
+/** A line written out with move numbers, e.g. "1.e4 e6 2.d4 d5". */
+export function formatLine(path: string[]): string {
+  return path.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}.${san}` : san)).join(' ')
+}

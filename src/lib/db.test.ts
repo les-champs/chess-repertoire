@@ -1,7 +1,20 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addMove, createRepertoire, db, deleteMove, deleteRepertoire, exportAll, importAll, makeMainline } from './db'
-import { playMove, START_FEN } from './chess'
+import {
+  addMove,
+  addShortcut,
+  createFolder,
+  createRepertoire,
+  db,
+  deleteMove,
+  deleteRepertoire,
+  deleteShortcut,
+  exportAll,
+  importAll,
+  makeMainline,
+  renameShortcut,
+} from './db'
+import { formatLine, playMove, START_FEN } from './chess'
 import { indexEdges, movesFrom } from './tree'
 
 async function addLine(repId: number, sans: string[]) {
@@ -13,6 +26,7 @@ async function addLine(repId: number, sans: string[]) {
 }
 
 beforeEach(async () => {
+  await db.folders.clear()
   await db.moves.clear()
   await db.repertoires.clear()
 })
@@ -77,5 +91,55 @@ describe('makeMainline', () => {
     await makeMainline(d4.id!)
     expect(await first()).toEqual(['d4', 'e4', 'c4'])
     expect((await db.moves.where('repertoireId').equals(rep).toArray()).filter((e) => e.main)).toHaveLength(1)
+  })
+})
+
+describe('folders and shortcuts', () => {
+  it('saves, renames and deletes shortcuts in a folder', async () => {
+    const rep = await createRepertoire('1. e4', 'white')
+    const french = await createFolder(rep, '  French ')
+    const scandi = await createFolder(rep, 'Scandinavian')
+    await addShortcut(french, 'Winawer', ['e4', 'e6', 'd4', 'd5', 'Nc3', 'Bb4'])
+    await addShortcut(french, 'Advance', ['e4', 'e6', 'd4', 'd5', 'e5'])
+    let folder = (await db.folders.get(french))!
+    expect(folder.name).toBe('French')
+    expect(folder.shortcuts.map((s) => s.name)).toEqual(['Winawer', 'Advance'])
+    expect((await db.folders.get(scandi))!.order).toBeGreaterThan(folder.order)
+
+    await renameShortcut(french, folder.shortcuts[1].id, 'Advance 3.e5')
+    await deleteShortcut(french, folder.shortcuts[0].id)
+    folder = (await db.folders.get(french))!
+    expect(folder.shortcuts.map((s) => s.name)).toEqual(['Advance 3.e5'])
+    expect(folder.shortcuts[0].path).toEqual(['e4', 'e6', 'd4', 'd5', 'e5'])
+  })
+
+  it('are removed with their repertoire and kept in backups', async () => {
+    const a = await createRepertoire('A', 'white')
+    const b = await createRepertoire('B', 'black')
+    await addShortcut(await createFolder(a, 'Berlin'), 'Berlin wall', ['e4', 'e5'])
+    await createFolder(b, 'Other')
+
+    const backup = JSON.parse(JSON.stringify(await exportAll()))
+    await deleteRepertoire(a)
+    expect((await db.folders.toArray()).map((f) => f.name)).toEqual(['Other'])
+
+    await importAll(backup)
+    expect((await db.folders.toArray()).map((f) => f.name).sort()).toEqual(['Berlin', 'Other'])
+  })
+
+  it('imports older backups without folders', async () => {
+    const rep = await createRepertoire('Old', 'white')
+    await createFolder(rep, 'Gone')
+    const { folders: _f, ...old } = JSON.parse(JSON.stringify(await exportAll()))
+    await importAll({ ...old, version: 2 })
+    expect(await db.folders.count()).toBe(0)
+    expect(await db.repertoires.count()).toBe(1)
+  })
+})
+
+describe('formatLine', () => {
+  it('writes moves with numbers', () => {
+    expect(formatLine(['e4', 'e6', 'd4', 'd5', 'Nc3'])).toBe('1.e4 e6 2.d4 d5 3.Nc3')
+    expect(formatLine([])).toBe('')
   })
 })

@@ -6,6 +6,7 @@ import { MoveTree } from '../components/MoveTree'
 import { ImportPanel } from '../components/ImportPanel'
 import { EnginePanel } from '../components/EnginePanel'
 import { ExplorerPanel } from '../components/ExplorerPanel'
+import { ShortcutsPanel } from '../components/ShortcutsPanel'
 import { isGameOver, playMove, sideToMove, START_FEN, type PlayedMove } from '../lib/chess'
 import { addMove, db, deleteMove, makeMainline, setArrowColor, setComment, setMark, type Repertoire } from '../lib/db'
 import {
@@ -128,6 +129,7 @@ export function Builder({ repertoire, nav }: { repertoire: Repertoire; nav: Reac
             Import PGN…
           </button>
         </div>
+        <ShortcutsPanel repertoireId={repId} currentPath={path} onGo={setPath} />
       </aside>
 
       <section className="board-column">

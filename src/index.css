@@ -106,7 +106,7 @@ textarea { resize: vertical; }
 .board-controls button { min-width: 3rem; }
 .side-panel { display: grid; gap: 0.9rem; }
 /* Build page: a thinner side column, and the pair centered on the page. */
-.workspace.builder { grid-template-columns: 170px minmax(280px, min(600px, calc(100vh - 150px))) minmax(260px, 340px); justify-content: center; }
+.workspace.builder { grid-template-columns: 200px minmax(280px, min(600px, calc(100vh - 150px))) minmax(260px, 340px); justify-content: center; }
 /* Menus (page links, Build's section toggles) in a narrow column left of the board */
 .workspace.menu-only { grid-template-columns: 170px minmax(0, 1fr); }
 .workspace.with-menu:not(.builder, .menu-only) { grid-template-columns: 170px minmax(280px, min(600px, calc(100vh - 150px))) minmax(280px, 1fr); }
@@ -119,6 +119,26 @@ textarea { resize: vertical; }
 .panel-tabs { display: flex; flex-direction: column; gap: 0.4rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 .panel-tabs button { text-align: left; }
 .panel-tabs button.active { background: var(--hover); border-color: var(--accent); }
+/* Folders of shortcuts (Build page menu column) */
+.shortcuts { display: grid; gap: 0.3rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.shortcuts-head { display: flex; align-items: center; justify-content: space-between; }
+.shortcuts-head h3 { margin: 0; }
+.shortcuts-head .icon { font-size: 0.85rem; padding: 0.2rem 0.3rem; }
+.shortcuts-head .icon:hover { color: var(--accent); background: none; }
+.folder-row, .shortcut-list li { display: flex; align-items: center; gap: 0.1rem; }
+.folder-name, .shortcut, .add-shortcut { flex: 1; min-width: 0; text-align: left; border: none; background: none; padding: 0.3rem 0.4rem; overflow-wrap: anywhere; }
+.folder-name { font-weight: 600; }
+.caret { display: inline-block; width: 1rem; color: var(--muted); }
+.shortcut-list { list-style: none; margin: 0 0 0.3rem; padding: 0 0 0 1rem; display: grid; gap: 0.1rem; }
+.shortcut { font-size: 0.92rem; }
+.shortcut.current { background: var(--hover); box-shadow: inset 3px 0 var(--accent); }
+.add-shortcut { font-size: 0.85rem; color: var(--muted); }
+.add-shortcut:hover { color: var(--accent); }
+.row-actions { display: flex; opacity: 0; transition: opacity 0.1s; }
+.row-actions .icon { padding: 0.2rem 0.3rem; font-size: 0.85rem; }
+.folder-row:hover .row-actions, .shortcut-list li:hover .row-actions, .row-actions:focus-within { opacity: 1; }
+.name-input { font-size: 0.9rem; padding: 0.3rem 0.45rem; }
+@media (hover: none) { .row-actions { opacity: 1; } }
 @media (max-width: 860px) {
   .workspace.with-menu, .workspace.with-menu:not(.builder, .menu-only), .workspace.menu-only { grid-template-columns: 1fr; }
   .site-menu { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding-bottom: 0.9rem; }

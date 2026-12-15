@@ -11,10 +11,27 @@ export interface Repertoire {
   createdAt: number
 }
 
+/** A saved position: the moves from the start that lead to it. */
+export interface Shortcut {
+  id: string
+  name: string
+  path: string[]
+}
+
+/** A named group of shortcuts inside a repertoire (e.g. "French" with its tabiyas). */
+export interface Folder {
+  id?: number
+  repertoireId: number
+  name: string
+  order: number
+  shortcuts: Shortcut[]
+}
+
 class RepertoireDB extends Dexie {
   repertoires!: Table<Repertoire, number>
   moves!: Table<MoveEdge, number>
   cards!: Table<CardRecord, [number, string]>
+  folders!: Table<Folder, number>
 
   constructor() {
     super('chess-repertoire')
@@ -27,6 +44,13 @@ class RepertoireDB extends Dexie {
       repertoires: '++id, name',
       moves: '++id, repertoireId, [repertoireId+fromFen], &[repertoireId+fromFen+san]',
       cards: '[repertoireId+fen], repertoireId',
+    })
+    // v3: folders of shortcuts to positions.
+    this.version(3).stores({
+      repertoires: '++id, name',
+      moves: '++id, repertoireId, [repertoireId+fromFen], &[repertoireId+fromFen+san]',
+      cards: '[repertoireId+fen], repertoireId',
+      folders: '++id, repertoireId',
     })
   }
 }
@@ -42,8 +66,9 @@ export function renameRepertoire(id: number, name: string) {
 }
 
 export function deleteRepertoire(id: number) {
-  return db.transaction('rw', db.repertoires, db.moves, db.cards, async () => {
+  return db.transaction('rw', [db.repertoires, db.moves, db.cards, db.folders], async () => {
     await db.moves.where('repertoireId').equals(id).delete()
+    await db.folders.where('repertoireId').equals(id).delete()
     await db.cards.where('repertoireId').equals(id).delete()
     await db.repertoires.delete(id)
   })
@@ -150,29 +175,70 @@ export function setComment(moveId: number, comment: string) {
   return db.moves.update(moveId, { comment: comment.trim() || undefined })
 }
 
+// ---- Folders and shortcuts ----------------------------------------------------
+
+export async function createFolder(repertoireId: number, name: string): Promise<number> {
+  const last = await db.folders.where('repertoireId').equals(repertoireId).toArray()
+  const order = Math.max(0, ...last.map((f) => f.order + 1))
+  return db.folders.add({ repertoireId, name: name.trim(), order, shortcuts: [] })
+}
+
+export function renameFolder(id: number, name: string) {
+  return db.folders.update(id, { name: name.trim() })
+}
+
+export function deleteFolder(id: number) {
+  return db.folders.delete(id)
+}
+
+function newId() {
+  return Math.random().toString(36).slice(2, 10)
+}
+
+async function changeShortcuts(folderId: number, change: (list: Shortcut[]) => Shortcut[]) {
+  await db.transaction('rw', db.folders, async () => {
+    const folder = await db.folders.get(folderId)
+    if (folder) await db.folders.update(folderId, { shortcuts: change(folder.shortcuts) })
+  })
+}
+
+export function addShortcut(folderId: number, name: string, path: string[]) {
+  return changeShortcuts(folderId, (list) => [...list, { id: newId(), name: name.trim(), path: [...path] }])
+}
+
+export function renameShortcut(folderId: number, shortcutId: string, name: string) {
+  return changeShortcuts(folderId, (list) => list.map((s) => (s.id === shortcutId ? { ...s, name: name.trim() } : s)))
+}
+
+export function deleteShortcut(folderId: number, shortcutId: string) {
+  return changeShortcuts(folderId, (list) => list.filter((s) => s.id !== shortcutId))
+}
+
 // ---- Backup -----------------------------------------------------------------
 
 export interface Backup {
   app: 'chess-repertoire'
-  version: 2
+  version: 3
   exportedAt: string
   repertoires: Repertoire[]
   moves: MoveEdge[]
   cards: CardRecord[]
+  folders: Folder[]
 }
 
 export async function exportAll(): Promise<Backup> {
   return {
     app: 'chess-repertoire',
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     repertoires: await db.repertoires.toArray(),
     moves: await db.moves.toArray(),
     cards: await db.cards.toArray(),
+    folders: await db.folders.toArray(),
   }
 }
 
-/** Replace everything with the contents of a backup file (version 1 backups have no review history). */
+/** Replace everything with the contents of a backup file (older backups may have no review history or folders). */
 export async function importAll(data: unknown) {
   const backup = data as Partial<Backup>
   if (backup?.app !== 'chess-repertoire' || !Array.isArray(backup.repertoires) || !Array.isArray(backup.moves)) {
@@ -184,12 +250,14 @@ export async function importAll(data: unknown) {
     due: new Date(c.due),
     ...(c.last_review ? { last_review: new Date(c.last_review) } : {}),
   }))
-  await db.transaction('rw', db.repertoires, db.moves, db.cards, async () => {
+  await db.transaction('rw', [db.repertoires, db.moves, db.cards, db.folders], async () => {
+    await db.folders.clear()
     await db.cards.clear()
     await db.moves.clear()
     await db.repertoires.clear()
     await db.repertoires.bulkAdd(backup.repertoires!)
     await db.moves.bulkAdd(backup.moves!)
     await db.cards.bulkAdd(cards)
+    await db.folders.bulkAdd(backup.folders ?? [])
   })
 }
