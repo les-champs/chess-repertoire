@@ -264,3 +264,11 @@ label.setting-label { display: block; margin-bottom: 0.3rem; }
 h3 .move-name { text-transform: none; font-size: 1rem; letter-spacing: 0; }
 .option-list .icon + .icon { margin-left: 0; }
 .make-main { margin-bottom: 0.8rem; }
+
+/* Practice / Review: choose a folder or shortcut to drill */
+.focus-picker .folder-name.current, .focus-picker .all-lines.current { background: var(--hover); box-shadow: inset 3px 0 var(--accent); }
+.focus-picker .all-lines { flex: none; }
+.focus-picker .caret-button { padding: 0.2rem 0.15rem; width: 1.3rem; }
+.focus-picker .folder-name:disabled { color: var(--muted); }
+.focus-picker .shortcut-list { padding-left: 1.3rem; }
+.line-move.setup { color: var(--muted); font-weight: 400; }
