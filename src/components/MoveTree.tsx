@@ -14,8 +14,11 @@ interface Props {
  */
 export function MoveTree({ idx, currentPath, onSelect }: Props) {
   // Walk the line to its end position, to find the moves that can come next.
+  // Also note each played move's mark (?!, ?, ??) to show beside it.
   let fen = START_FEN
+  const marks: (string | undefined)[] = []
   for (const san of currentPath) {
+    marks.push(movesFrom(idx, fen).find((e) => e.san === san)?.mark)
     const p = playMove(fen, san)
     if (!p) break
     fen = p.fen
@@ -47,6 +50,7 @@ export function MoveTree({ idx, currentPath, onSelect }: Props) {
             >
               <span className="num">{moveNumberLabel(i, i === 0)}</span>
               {san}
+              {marks[i]}
             </button>
           )
         })}

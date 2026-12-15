@@ -6,7 +6,7 @@ import { MoveTree } from '../components/MoveTree'
 import { ImportPanel } from '../components/ImportPanel'
 import { EnginePanel } from '../components/EnginePanel'
 import { ExplorerPanel } from '../components/ExplorerPanel'
-import { isGameOver, moveNumberLabel, playMove, sideToMove, START_FEN, type PlayedMove } from '../lib/chess'
+import { isGameOver, playMove, sideToMove, START_FEN, type PlayedMove } from '../lib/chess'
 import { addMove, db, deleteMove, makeMainline, setArrowColor, setComment, setMark, type Repertoire } from '../lib/db'
 import {
   ARROW_COLOR_NAMES,
@@ -137,19 +137,13 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
         {showImport && <ImportPanel repertoireId={repId} onClose={() => setImportOpen(false)} onImported={() => setImportOpen(true)} />}
 
         <div className="panel">
-          <div className="line">
-            {path.length === 0 ? (
-              <span className="muted">Starting position</span>
-            ) : (
-              path.map((san, i) => (
-                <button key={i} className="line-move" onClick={() => setPath(path.slice(0, i + 1))}>
-                  <span className="num">{moveNumberLabel(i, i === 0)}</span>
-                  {san}
-                  {played[i] && movesFrom(idx, played[i - 1]?.fen ?? START_FEN).find((e) => e.san === san)?.mark}
-                </button>
-              ))
-            )}
+          <div className="panel-header">
+            <h3>Repertoire</h3>
+            <button className="link" onClick={() => setTreeOpen(!treeOpen)} aria-expanded={treeOpen}>
+              {treeOpen ? 'Hide' : 'Show'}
+            </button>
           </div>
+          {treeOpen && <MoveTree idx={idx} currentPath={path} onSelect={setPath} />}
           <p className="hint">
             {mine ? 'Your move.' : "Opponent's move."} Play a move on the board to add it to the repertoire.
           </p>
@@ -272,16 +266,6 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
             onPlay={(san) => play(san)}
           />
         )}
-
-        <div className="panel">
-          <div className="panel-header">
-            <h3>Repertoire</h3>
-            <button className="link" onClick={() => setTreeOpen(!treeOpen)} aria-expanded={treeOpen}>
-              {treeOpen ? 'Hide' : 'Show'}
-            </button>
-          </div>
-          {treeOpen && <MoveTree idx={idx} currentPath={path} onSelect={setPath} />}
-        </div>
       </section>
     </div>
   )
