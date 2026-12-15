@@ -59,3 +59,7 @@ export function moveNumberLabel(ply: number, forceBlackNumber = false): string {
   if (ply % 2 === 0) return `${n}.`
   return forceBlackNumber ? `${n}...` : ''
 }
+
+export function isGameOver(fen: string): boolean {
+  return new Chess(fen).isGameOver()
+}
