@@ -36,6 +36,8 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
   const [explorerOn, setExplorerOn] = useStoredState('panel-explorer', false)
   const [explorerSource, setExplorerSource] = useStoredState<ExplorerSource>('explorer-source', 'masters')
   const [treeOpen, setTreeOpen] = useStoredState('panel-repertoire', true)
+  const [optionsOpen, setOptionsOpen] = useStoredState('panel-options', true)
+  const [moveOpen, setMoveOpen] = useStoredState('panel-move', true)
 
   // Positions along the current path.
   const played = useMemo(() => {
@@ -150,8 +152,13 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
         </div>
 
         <div className="panel">
-          <h3>{mine ? 'Your moves here' : 'Opponent replies you prepare for'}</h3>
-          {options.length === 0 ? (
+          <div className="panel-header">
+            <h3>{mine ? 'Your moves here' : 'Opponent replies you prepare for'}</h3>
+            <button className="link" onClick={() => setOptionsOpen(!optionsOpen)} aria-expanded={optionsOpen}>
+              {optionsOpen ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          {!optionsOpen ? null : options.length === 0 ? (
             <p className="muted">None yet: this is the end of the line.</p>
           ) : (
             <ul className="option-list">
@@ -178,7 +185,7 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
               ))}
             </ul>
           )}
-          {mine && options.length > 1 && (
+          {optionsOpen && mine && options.length > 1 && (
             <p className="hint">
               You have {options.length} moves here. In drills any of them counts as correct.
             </p>
@@ -187,62 +194,71 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
 
         {currentEdge && (
           <div className="panel">
-            <h3>
-              <span className="move-name">{path.at(-1)}{currentEdge.mark}</span> · {currentIsMainline ? 'main line' : 'side line'}
-            </h3>
-            {!currentIsMainline && (
-              <button className="make-main" onClick={() => makeMainline(currentEdge.id!)}>
-                Make this the main line
+            <div className="panel-header">
+              <h3>
+                <span className="move-name">{path.at(-1)}{currentEdge.mark}</span> · {currentIsMainline ? 'main line' : 'side line'}
+              </h3>
+              <button className="link" onClick={() => setMoveOpen(!moveOpen)} aria-expanded={moveOpen}>
+                {moveOpen ? 'Hide' : 'Show'}
               </button>
-            )}
-            <div className="move-settings">
-              <span className="setting-label">Mark</span>
-              <div className="segmented">
-                <button className={!currentEdge.mark ? 'active' : ''} onClick={() => setMark(currentEdge.id!, undefined)}>
-                  None
-                </button>
-                {MARKS.map((m) => (
-                  <button
-                    key={m}
-                    className={currentEdge.mark === m ? 'active' : ''}
-                    onClick={() => setMark(currentEdge.id!, m)}
-                    title={MARK_NAMES[m]}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
-              <span className="setting-label">Arrow</span>
-              <div className="color-dots">
-                <button
-                  className={`color-dot auto${!currentEdge.arrowColor ? ' active' : ''}`}
-                  style={{ background: ARROW_COLORS[autoArrowColor(currentEdge, currentIsMainline)] }}
-                  onClick={() => setArrowColor(currentEdge.id!, undefined)}
-                  title="Automatic: green main line, blue side line, yellow inaccuracy, red mistake/blunder"
-                >
-                  Auto
-                </button>
-                {ARROW_COLOR_NAMES.map((c) => (
-                  <button
-                    key={c}
-                    className={`color-dot${currentEdge.arrowColor === c ? ' active' : ''}`}
-                    style={{ background: ARROW_COLORS[c] }}
-                    onClick={() => setArrowColor(currentEdge.id!, c)}
-                    title={c[0].toUpperCase() + c.slice(1)}
-                    aria-label={c}
-                  />
-                ))}
-              </div>
             </div>
-            <label className="setting-label" htmlFor={`note-${currentEdge.id}`}>Note</label>
-            <textarea
-              id={`note-${currentEdge.id}`}
-              key={currentEdge.id}
-              defaultValue={currentEdge.comment ?? ''}
-              placeholder="Ideas, plans, traps to remember…"
-              onBlur={(e) => setComment(currentEdge.id!, e.target.value)}
-              rows={3}
-            />
+            {moveOpen && (
+              <>
+              {!currentIsMainline && (
+                <button className="make-main" onClick={() => makeMainline(currentEdge.id!)}>
+                  Make this the main line
+                </button>
+              )}
+              <div className="move-settings">
+                <span className="setting-label">Mark</span>
+                <div className="segmented">
+                  <button className={!currentEdge.mark ? 'active' : ''} onClick={() => setMark(currentEdge.id!, undefined)}>
+                    None
+                  </button>
+                  {MARKS.map((m) => (
+                    <button
+                      key={m}
+                      className={currentEdge.mark === m ? 'active' : ''}
+                      onClick={() => setMark(currentEdge.id!, m)}
+                      title={MARK_NAMES[m]}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                <span className="setting-label">Arrow</span>
+                <div className="color-dots">
+                  <button
+                    className={`color-dot auto${!currentEdge.arrowColor ? ' active' : ''}`}
+                    style={{ background: ARROW_COLORS[autoArrowColor(currentEdge, currentIsMainline)] }}
+                    onClick={() => setArrowColor(currentEdge.id!, undefined)}
+                    title="Automatic: green main line, blue side line, yellow inaccuracy, red mistake/blunder"
+                  >
+                    Auto
+                  </button>
+                  {ARROW_COLOR_NAMES.map((c) => (
+                    <button
+                      key={c}
+                      className={`color-dot${currentEdge.arrowColor === c ? ' active' : ''}`}
+                      style={{ background: ARROW_COLORS[c] }}
+                      onClick={() => setArrowColor(currentEdge.id!, c)}
+                      title={c[0].toUpperCase() + c.slice(1)}
+                      aria-label={c}
+                    />
+                  ))}
+                </div>
+              </div>
+              <label className="setting-label" htmlFor={`note-${currentEdge.id}`}>Note</label>
+              <textarea
+                id={`note-${currentEdge.id}`}
+                key={currentEdge.id}
+                defaultValue={currentEdge.comment ?? ''}
+                placeholder="Ideas, plans, traps to remember…"
+                onBlur={(e) => setComment(currentEdge.id!, e.target.value)}
+                rows={3}
+              />
+              </>
+            )}
           </div>
         )}
 
