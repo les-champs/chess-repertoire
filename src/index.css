@@ -272,3 +272,5 @@ h3 .move-name { text-transform: none; font-size: 1rem; letter-spacing: 0; }
 .focus-picker .folder-name:disabled { color: var(--muted); }
 .focus-picker .shortcut-list { padding-left: 1.3rem; }
 .line-move.setup { color: var(--muted); font-weight: 400; }
+.delete-move { margin-top: 0.6rem; }
+.delete-move:hover { color: var(--danger); border-color: var(--danger); }

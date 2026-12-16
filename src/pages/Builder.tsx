@@ -18,7 +18,7 @@ import {
   MARK_NAMES,
   MARKS,
 } from '../lib/arrows'
-import { edgesRemovedByDeleting, indexEdges, movesFrom } from '../lib/tree'
+import { edgesRemovedByDeleting, indexEdges, movesFrom, type MoveEdge } from '../lib/tree'
 import type { ExplorerSource } from '../lib/explorer'
 import { useEngine } from '../lib/useEngine'
 import { useStoredState } from '../lib/useStoredState'
@@ -101,11 +101,17 @@ export function Builder({ repertoire, nav }: { repertoire: Repertoire; nav: Reac
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const remove = async (edgeIndex: number) => {
-    const edge = options[edgeIndex]
+  /** Delete a move and every move after it. Returns false if the user cancelled. */
+  const removeEdge = async (edge: MoveEdge) => {
     const count = edgesRemovedByDeleting(edges ?? [], edge).length
-    if (count > 1 && !confirm(`Delete ${edge.san} and the ${count - 1} moves after it?`)) return
+    if (count > 1 && !confirm(`Delete ${edge.san} and the ${count - 1} moves after it?`)) return false
     await deleteMove(repId, edge.id!)
+    return true
+  }
+  const remove = (edgeIndex: number) => removeEdge(options[edgeIndex])
+  /** Delete the move just played on the board, then step back to before it. */
+  const removeCurrent = async () => {
+    if (currentEdge && (await removeEdge(currentEdge))) setPath((p) => p.slice(0, -1))
   }
 
   return (
@@ -154,9 +160,11 @@ export function Builder({ repertoire, nav }: { repertoire: Repertoire; nav: Reac
         <div className="panel">
           <h3>Repertoire</h3>
           <MoveTree idx={idx} currentPath={path} onSelect={setPath} />
-          <p className="hint">
-            {mine ? 'Your move.' : "Opponent's move."} Play a move on the board to add it to the repertoire.
-          </p>
+          {currentEdge && (
+            <button className="delete-move" onClick={removeCurrent} title="Delete this move and every move after it">
+              Delete {path.at(-1)}
+            </button>
+          )}
         </div>
 
         {optionsOpen && (
