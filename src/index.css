@@ -166,10 +166,11 @@ textarea { resize: vertical; }
 .move-tree { margin-top: 0.6rem; }
 .tree-start { margin-bottom: 0.2rem; }
 .tree-rows { display: grid; }
-.tree-row { display: grid; grid-template-columns: 2.4rem 5.5rem 5.5rem; align-items: baseline; border-radius: 4px; }
+.tree-row { display: grid; grid-template-columns: 2.4rem 5.5rem 5.5rem 1fr; align-items: baseline; border-radius: 4px; }
 .tree-row:nth-child(even) { background: var(--hover); }
 .tree-row .num { text-align: right; padding-right: 0.4rem; margin-right: 0; }
 .tree-row .tree-move { text-align: left; justify-self: start; }
+.tree-row .tree-delete { grid-column: 4; justify-self: end; align-self: center; }
 .tree-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem; }
 .tree-next { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid var(--border); }
 .tree-next > .muted { margin-right: 0.3rem; }
@@ -272,5 +273,3 @@ h3 .move-name { text-transform: none; font-size: 1rem; letter-spacing: 0; }
 .focus-picker .folder-name:disabled { color: var(--muted); }
 .focus-picker .shortcut-list { padding-left: 1.3rem; }
 .line-move.setup { color: var(--muted); font-weight: 400; }
-.delete-move { margin-top: 0.6rem; }
-.delete-move:hover { color: var(--danger); border-color: var(--danger); }

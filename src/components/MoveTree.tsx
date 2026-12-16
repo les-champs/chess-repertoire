@@ -6,13 +6,15 @@ interface Props {
   /** SAN moves leading to the currently shown position. */
   currentPath: string[]
   onSelect: (path: string[]) => void
+  /** Delete the current (last played) move; shown as an ✕ on its row. */
+  onDelete?: () => void
 }
 
 /**
  * The current line only: the moves played so far (click one to go back to
  * it), then the repertoire moves that can come next from here.
  */
-export function MoveTree({ idx, currentPath, onSelect }: Props) {
+export function MoveTree({ idx, currentPath, onSelect, onDelete }: Props) {
   // Walk the line to its end position, to find the moves that can come next.
   // Also note each played move's mark (?!, ?, ??) to show beside it.
   let fen = START_FEN
@@ -57,6 +59,11 @@ export function MoveTree({ idx, currentPath, onSelect }: Props) {
                 ) : (
                   <span key={i} />
                 ),
+              )}
+              {onDelete && row === Math.floor((ply - 1) / 2) && (
+                <button className="icon danger tree-delete" onClick={onDelete} title={`Delete ${currentPath[ply - 1]} and every move after it`}>
+                  ✕
+                </button>
               )}
             </div>
           ))}

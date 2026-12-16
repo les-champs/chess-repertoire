@@ -159,12 +159,7 @@ export function Builder({ repertoire, nav }: { repertoire: Repertoire; nav: Reac
 
         <div className="panel">
           <h3>Repertoire</h3>
-          <MoveTree idx={idx} currentPath={path} onSelect={setPath} />
-          {currentEdge && (
-            <button className="delete-move" onClick={removeCurrent} title="Delete this move and every move after it">
-              Delete {path.at(-1)}
-            </button>
-          )}
+          <MoveTree idx={idx} currentPath={path} onSelect={setPath} onDelete={currentEdge ? removeCurrent : undefined} />
         </div>
 
         {optionsOpen && (
