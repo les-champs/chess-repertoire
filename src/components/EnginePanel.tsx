@@ -26,7 +26,21 @@ export function EnginePanel({ fen, ply, lines, error, inRepertoire, onPlay, game
       ) : gameOver ? (
         <p className="muted">The game is over in this position.</p>
       ) : !best ? (
-        <p className="muted">Thinking…</p>
+        // Same shape as the results, so the panel keeps its height while the engine starts on a new position.
+        <div className="engine-placeholder" aria-label="Thinking…">
+          <div className="eval-row">
+            <div className="eval-bar" />
+            <span className="eval-label muted">…</span>
+          </div>
+          <ul className="engine-lines">
+            {Array.from({ length: ENGINE_LINES }, (_, i) => (
+              <li key={i}>
+                <span className="score muted">…</span>
+                <span className="chip small placeholder">Thinking…</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : (
         <>
           <div className="eval-row" title={`Evaluation ${formatScore(best)} (+ is good for White)`}>

@@ -41,6 +41,9 @@ export function ExplorerPanel({ fen, source, onSourceChange, inRepertoire, onPla
   const [tokenInput, setTokenInput] = useState('')
   const [hasToken, setHasToken] = useState(() => !!getToken())
   const state = useExplorer(source, fen, true, retry)
+  // While loading, show the previous position's results dimmed instead of a short "Loading…" line.
+  const shown = state.status === 'ok' ? state.data : state.status === 'loading' ? state.previous : undefined
+  const stale = state.status !== 'ok'
 
   const saveToken = () => {
     if (!tokenInput.trim()) return
@@ -51,7 +54,7 @@ export function ExplorerPanel({ fen, source, onSourceChange, inRepertoire, onPla
   }
 
   return (
-    <div className="panel explorer-panel">
+    <div className="panel explorer-panel" aria-busy={state.status === 'loading'}>
       <div className="panel-header">
         <h3>Opening explorer</h3>
         <div className="segmented small" role="radiogroup" aria-label="Game database">
@@ -64,7 +67,7 @@ export function ExplorerPanel({ fen, source, onSourceChange, inRepertoire, onPla
         </div>
       </div>
 
-      {state.status === 'loading' || state.status === 'idle' ? (
+      {(state.status === 'loading' || state.status === 'idle') && !shown ? (
         <p className="muted">Loading…</p>
       ) : state.status === 'error' ? (
         state.error.kind === 'auth' ? (
@@ -99,14 +102,14 @@ export function ExplorerPanel({ fen, source, onSourceChange, inRepertoire, onPla
             <button className="link" onClick={() => setRetry((r) => r + 1)}>Retry</button>
           </div>
         )
-      ) : (
-        <>
-          {state.data.opening && (
+      ) : shown ? (
+        <div className={`explorer-results${stale ? ' stale' : ''}`}>
+          {shown.opening && (
             <p className="opening-name">
-              <span className="eco">{state.data.opening.eco}</span> {state.data.opening.name}
+              <span className="eco">{shown.opening.eco}</span> {shown.opening.name}
             </p>
           )}
-          {state.data.moves.length === 0 ? (
+          {shown.moves.length === 0 ? (
             <p className="muted">No {source === 'masters' ? 'master' : 'Lichess'} games reach this position.</p>
           ) : (
             <table className="explorer-table">
@@ -118,15 +121,15 @@ export function ExplorerPanel({ fen, source, onSourceChange, inRepertoire, onPla
                 </tr>
               </thead>
               <tbody>
-                {state.data.moves.map((m) => {
+                {shown.moves.map((m) => {
                   const known = inRepertoire.has(m.san)
                   const games = totalGames(m)
                   return (
                     <tr
                       key={m.uci}
-                      onClick={() => onPlay(m.san)}
-                      onKeyDown={(e) => e.key === 'Enter' && onPlay(m.san)}
-                      tabIndex={0}
+                      onClick={() => !stale && onPlay(m.san)}
+                      onKeyDown={(e) => !stale && e.key === 'Enter' && onPlay(m.san)}
+                      tabIndex={stale ? -1 : 0}
                       title={known ? `${m.san} is in your repertoire: go there` : `Add ${m.san} to your repertoire`}
                       className={known ? 'known' : ''}
                     >
@@ -135,7 +138,7 @@ export function ExplorerPanel({ fen, source, onSourceChange, inRepertoire, onPla
                         {m.san}
                       </td>
                       <td className="num-col">
-                        {formatCount(games)} <span className="muted">{pct(games, totalGames(state.data))}%</span>
+                        {formatCount(games)} <span className="muted">{pct(games, totalGames(shown))}%</span>
                       </td>
                       <td><ResultBar m={m} /></td>
                     </tr>
@@ -156,8 +159,8 @@ export function ExplorerPanel({ fen, source, onSourceChange, inRepertoire, onPla
               Remove saved Lichess token
             </button>
           )}
-        </>
-      )}
+        </div>
+      ) : null}
     </div>
   )
 }
