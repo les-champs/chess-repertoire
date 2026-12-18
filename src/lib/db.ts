@@ -53,6 +53,25 @@ export function folderSubtree(folders: Folder[], id: number): Folder[] {
   return out
 }
 
+/**
+ * The folder the position belongs to: the deepest one whose home position the
+ * moves pass through. New folders and saved positions there go into it only.
+ */
+export function folderAt(folders: Folder[], path: string[]): Folder | null {
+  let best: Folder | null = null
+  let bestDepth = -1
+  for (const f of folders) {
+    const home = f.path
+    if (!home || home.length > path.length || !home.every((m, i) => m === path[i])) continue
+    const depth = folderAncestors(folders, f.id!).length
+    if (home.length > (best?.path!.length ?? -1) || (home.length === best!.path!.length && depth > bestDepth)) {
+      best = f
+      bestDepth = depth
+    }
+  }
+  return best
+}
+
 /** The folder's parents, outermost first ("French" for a "Winawer" folder inside it). */
 export function folderAncestors(folders: Folder[], id: number): Folder[] {
   const out: Folder[] = []
