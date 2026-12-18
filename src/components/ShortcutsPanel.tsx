@@ -76,13 +76,17 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
   const [editing, setEditing] = useState<Editing | null>(null)
   const stop = () => setEditing(null)
   const toggle = (id: number) => setClosed(closed.includes(id) ? closed.filter((c) => c !== id) : [...closed, id])
+  const newFolderButton = (
+    <button className="link new-folder" onClick={() => setEditing({ kind: 'new-folder' })}>+ Folder</button>
+  )
+  // "+ Folder" sits on the row of the first open folder (or the first folder, if all are closed).
+  const folderWithButton = folders?.find((f) => !closed.includes(f.id!))?.id ?? folders?.[0]?.id
 
   return (
     <div className="lens-body shortcuts">
-      <div className="shortcuts-head">
-        <span className="lens-meta">Saved positions, in folders</span>
-        <button className="link" onClick={() => setEditing({ kind: 'new-folder' })}>+ Folder</button>
-      </div>
+      {folders?.length === 0 && (
+        <div className="shortcuts-head">{newFolderButton}</div>
+      )}
 
       {folders?.length === 0 && editing?.kind !== 'new-folder' && (
         <p className="muted">Make a folder for an opening (e.g. French), then save key positions in it. They let you jump there, and train just that part.</p>
@@ -122,6 +126,7 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
                   ✕
                 </button>
               </span>
+              {folder.id === folderWithButton && newFolderButton}
             </div>
 
             {open && (

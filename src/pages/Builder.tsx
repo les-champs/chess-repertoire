@@ -26,9 +26,9 @@ import { showToast } from '../lib/toast'
 type Lens = 'explorer' | 'engine' | 'positions' | null
 
 const LENS_LABELS: { lens: Exclude<Lens, null>; label: string; key: string }[] = [
+  { lens: 'positions', label: 'Positions', key: 'P' },
   { lens: 'explorer', label: 'Explorer', key: 'X' },
   { lens: 'engine', label: 'Engine', key: 'E' },
-  { lens: 'positions', label: 'Positions', key: 'P' },
 ]
 
 /** Play a list of SAN moves from the start; stops at the first illegal one. */

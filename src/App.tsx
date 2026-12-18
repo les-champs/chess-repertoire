@@ -35,7 +35,7 @@ const SHORTCUTS: [string, string][] = [
   ['← →', 'Back and forward through the line'],
   ['Home / End', 'Start / end of the main line'],
   ['F', 'Flip the board'],
-  ['X  E  P', 'Explorer, Engine, saved Positions'],
+  ['P  X  E', 'saved Positions, Explorer, Engine'],
   ['N', 'Write a note on the current move'],
   ['Delete', 'Delete the current move (Undo appears)'],
   ['D', 'Train from the position on the board'],
