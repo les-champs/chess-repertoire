@@ -281,27 +281,17 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
         {!empty && (
           <>
             {options.length > 0 && (
-              <ul className="options">
+              <div className="options">
+                <span className="muted">Next:</span>
                 {options.map((e, i) => (
-                  <li key={e.id} className="option">
-                    <button className="option-main" onClick={() => setPath([...path, e.san])}>
-                      <i className="dot" style={{ background: arrowColorFor(e, i === 0) }} />
-                      <b>{moveName(path.length, e.san)}{e.mark}</b>
-                      {e.comment && <small title={e.comment}>{e.comment}</small>}
-                    </button>
-                    <span className="option-actions">
-                      {i > 0 && (
-                        <button className="icon-btn" onClick={() => makeMainline(e.id!)} title="Make main line" aria-label={`Make ${e.san} the main line`}>
-                          <Icon name="star" size={16} />
-                        </button>
-                      )}
-                      <button className="icon-btn danger" onClick={() => void removeEdge(e, path.length)} title="Delete" aria-label={`Delete ${e.san}`}>
-                        <Icon name="trash" size={16} />
-                      </button>
-                    </span>
-                  </li>
+                  <button key={e.id} className="option" onClick={() => setPath([...path, e.san])} title={e.comment}>
+                    <i className="dot" style={{ background: arrowColorFor(e, i === 0) }} />
+                    {moveName(path.length, e.san)}
+                    {e.mark}
+                    {e.comment && <span className="has-note">•</span>}
+                  </button>
                 ))}
-              </ul>
+              </div>
             )}
 
             {currentEdge && (
