@@ -17,9 +17,13 @@ export function Popover({ anchor, onClose, children, label, className = '' }: Pr
   useLayoutEffect(() => {
     const a = anchor.current?.getBoundingClientRect()
     const h = ref.current?.offsetHeight ?? 0
+    const w = ref.current?.offsetWidth ?? 0
     if (!a) return
-    // To the right of a rail button, top-aligned, kept inside the window.
-    setPos({ left: a.right + 10, top: Math.max(8, Math.min(a.top - 6, window.innerHeight - h - 8)) })
+    const clampTop = (t: number) => Math.max(8, Math.min(t, window.innerHeight - h - 8))
+    // To the right of the button, top-aligned, kept inside the window;
+    // below it, right-aligned, when there is no room on the right.
+    if (a.right + 10 + w <= window.innerWidth - 8) setPos({ left: a.right + 10, top: clampTop(a.top - 6) })
+    else setPos({ left: Math.max(8, a.right - w), top: clampTop(a.bottom + 6) })
   }, [anchor])
 
   useEffect(() => {

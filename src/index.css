@@ -206,7 +206,6 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
 .option { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; padding: 3px 7px; border-radius: 7px; font-weight: 600; }
 .option .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .option .has-note { color: var(--muted); font-weight: 400; }
-.move-note .section-label label { cursor: text; }
 .note-wrap { position: relative; }
 .note {
   border: none; background: none; padding: 8px; margin: 0 -8px; width: calc(100% + 16px); resize: none; border-radius: 8px; line-height: 1.5; color: var(--ink);
@@ -214,7 +213,18 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
 .note::placeholder { color: var(--muted); }
 .note:hover, .note:focus { background: var(--soft); }
 .saved { position: absolute; right: 0; bottom: -18px; font-size: 12px; color: var(--good); }
-.move-menu { display: grid; gap: 12px; padding: 12px; background: var(--soft); border-radius: 10px; margin-bottom: 8px; }
+.line-cell { display: inline-flex; align-items: center; gap: 2px; justify-self: start; min-width: 0; }
+.line-move .has-note { color: var(--muted); margin-left: 3px; }
+.move-more { width: 28px; height: 28px; color: var(--muted); }
+.move-more.on, .move-more:hover:not(:disabled) { color: var(--ink); }
+.note-preview { display: block; margin-top: 14px; padding: 8px 10px; border: none; border-left: 2px solid var(--faint); border-radius: 0; background: none; text-align: left; font-size: 14px; line-height: 1.5; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-preview:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
+/* The current move's popout: its note, then mark, arrow colour, main line, delete. */
+.popover.move-pop { width: 320px; padding: 4px 12px 12px; }
+.move-pop .pop-label { padding: 8px 0 2px; }
+.move-pop .note-wrap { margin-bottom: 18px; }
+.move-pop .note { margin: 0 -8px; }
+.move-menu { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--faint); }
 .swatches { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: none; }
 .swatch.auto { width: auto; padding: 0 9px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 600; }

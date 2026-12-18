@@ -8,6 +8,7 @@ import { ExplorerPanel } from '../components/ExplorerPanel'
 import { ShortcutsPanel } from '../components/ShortcutsPanel'
 import { Dialog } from '../components/Dialog'
 import { Icon } from '../components/Icon'
+import { Popover } from '../components/Popover'
 import { isGameOver, playMove, sideToMove, START_FEN, type PlayedMove } from '../lib/chess'
 import { addMove, db, deleteMove, makeMainline, restoreMoves, setArrowColor, setComment, setMark, type Repertoire } from '../lib/db'
 import { ARROW_COLOR_NAMES, ARROW_COLORS, arrowColorFor, autoArrowColor, ENGINE_ARROW, MARK_NAMES, MARKS } from '../lib/arrows'
@@ -64,6 +65,7 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
     return playPath(p).length === p.length ? p : []
   })
   const setPath = (p: string[]) => {
+    setMoveMenu(false)
     setPathState(p)
     savePath(repId, p)
   }
@@ -73,6 +75,7 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
   const [explorerRetry, setExplorerRetry] = useState(0)
   const [importOpen, setImportOpen] = useState(false)
   const [moveMenu, setMoveMenu] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
 
   const played = useMemo(() => playPath(path), [path])
   const fen = played.at(-1)?.fen ?? START_FEN
@@ -183,7 +186,10 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
       else if (k === 'e' || k === 'E') toggleLens('engine')
       else if (k === 'p' || k === 'P') toggleLens('positions')
       else if (k === 'd' || k === 'D') drillHere()
-      else if (k === 'n' || k === 'N') document.getElementById('move-note')?.focus()
+      else if ((k === 'n' || k === 'N') && currentEdge) {
+        setMoveMenu(true)
+        setTimeout(() => document.getElementById('move-note')?.focus())
+      }
       else if (k === 'Delete' && currentEdge) void removeCurrent()
       else return
       e.preventDefault()
@@ -265,11 +271,27 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
                   {[row * 2, row * 2 + 1].map((i) => {
                     if (i >= path.length) return <span key={i} />
                     const edge = movesFrom(idx, played[i - 1]?.fen ?? START_FEN).find((e) => e.san === path[i])
+                    const isCurrent = i === path.length - 1
                     return (
-                      <button key={i} className={`line-move${i === path.length - 1 ? ' current' : ''}`} onClick={() => setPath(path.slice(0, i + 1))}>
-                        {path[i]}
-                        {edge?.mark}
-                      </button>
+                      <span key={i} className="line-cell">
+                        <button className={`line-move${isCurrent ? ' current' : ''}`} onClick={() => setPath(path.slice(0, i + 1))}>
+                          {path[i]}
+                          {edge?.mark}
+                          {edge?.comment && !isCurrent && <span className="has-note">•</span>}
+                        </button>
+                        {isCurrent && currentEdge && (
+                          <button
+                            ref={menuButton}
+                            className={`icon-btn move-more${moveMenu ? ' on' : ''}`}
+                            onClick={() => setMoveMenu((m) => !m)}
+                            aria-expanded={moveMenu}
+                            aria-label={`Note and options for ${moveName(i, path[i])}`}
+                            title="Note, mark, arrow colour, main line, delete (N)"
+                          >
+                            <Icon name="more" size={18} />
+                          </button>
+                        )}
+                      </span>
                     )
                   })}
                 </div>
@@ -294,55 +316,55 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
               </div>
             )}
 
-            {currentEdge && (
-              <div className="move-note">
-                <div className="section-label">
-                  <label htmlFor="move-note">
-                    Note on {moveName(path.length - 1, currentEdge.san)}
-                    {!currentIsMainline && ' · side line'}
-                  </label>
-                  <button className="icon-btn" onClick={() => setMoveMenu((m) => !m)} aria-expanded={moveMenu} aria-label="Move options" title="Mark, arrow colour, main line, delete">
-                    <Icon name="more" size={18} />
-                  </button>
+            {currentEdge?.comment && !moveMenu && (
+              <button className="note-preview" onClick={() => setMoveMenu(true)} title="Edit note (N)">
+                {currentEdge.comment}
+              </button>
+            )}
+
+            {moveMenu && currentEdge && (
+              <Popover anchor={menuButton} onClose={() => setMoveMenu(false)} label={`Move ${moveName(path.length - 1, currentEdge.san)}`} className="move-pop">
+                <div className="pop-label">
+                  {moveName(path.length - 1, currentEdge.san)}
+                  {currentEdge.mark}
+                  {currentIsMainline ? ' · main line' : ' · side line'}
                 </div>
-                {moveMenu && (
-                  <div className="move-menu">
-                    <div className="mini-seg" role="group" aria-label="Mark">
-                      <button className={!currentEdge.mark ? 'on' : ''} onClick={() => setMark(currentEdge.id!, undefined)}>No mark</button>
-                      {MARKS.map((m) => (
-                        <button key={m} className={currentEdge.mark === m ? 'on' : ''} onClick={() => setMark(currentEdge.id!, m)} title={MARK_NAMES[m]}>
-                          {m}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="swatches" role="group" aria-label="Arrow colour">
-                      <button
-                        className={`swatch auto${!currentEdge.arrowColor ? ' on' : ''}`}
-                        style={{ background: ARROW_COLORS[autoArrowColor(currentEdge, currentIsMainline)] }}
-                        onClick={() => setArrowColor(currentEdge.id!, undefined)}
-                        title="Automatic: green main line, blue side line, yellow and red for marked moves"
-                      >
-                        Auto
-                      </button>
-                      {ARROW_COLOR_NAMES.map((c) => (
-                        <button
-                          key={c}
-                          className={`swatch${currentEdge.arrowColor === c ? ' on' : ''}`}
-                          style={{ background: ARROW_COLORS[c] }}
-                          onClick={() => setArrowColor(currentEdge.id!, c)}
-                          aria-label={`${c} arrow`}
-                          title={c[0].toUpperCase() + c.slice(1)}
-                        />
-                      ))}
-                    </div>
-                    <div className="menu-links">
-                      {!currentIsMainline && <button className="link" onClick={() => makeMainline(currentEdge.id!)}>Make main line</button>}
-                      <button className="link danger" onClick={() => void removeCurrent()}>Delete this move and what follows</button>
-                    </div>
-                  </div>
-                )}
                 <NoteEditor key={currentEdge.id} edge={currentEdge} />
-              </div>
+                <div className="move-menu">
+                  <div className="mini-seg" role="group" aria-label="Mark">
+                    <button className={!currentEdge.mark ? 'on' : ''} onClick={() => setMark(currentEdge.id!, undefined)}>No mark</button>
+                    {MARKS.map((m) => (
+                      <button key={m} className={currentEdge.mark === m ? 'on' : ''} onClick={() => setMark(currentEdge.id!, m)} title={MARK_NAMES[m]}>
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="swatches" role="group" aria-label="Arrow colour">
+                    <button
+                      className={`swatch auto${!currentEdge.arrowColor ? ' on' : ''}`}
+                      style={{ background: ARROW_COLORS[autoArrowColor(currentEdge, currentIsMainline)] }}
+                      onClick={() => setArrowColor(currentEdge.id!, undefined)}
+                      title="Automatic: green main line, blue side line, yellow and red for marked moves"
+                    >
+                      Auto
+                    </button>
+                    {ARROW_COLOR_NAMES.map((c) => (
+                      <button
+                        key={c}
+                        className={`swatch${currentEdge.arrowColor === c ? ' on' : ''}`}
+                        style={{ background: ARROW_COLORS[c] }}
+                        onClick={() => setArrowColor(currentEdge.id!, c)}
+                        aria-label={`${c} arrow`}
+                        title={c[0].toUpperCase() + c.slice(1)}
+                      />
+                    ))}
+                  </div>
+                  <div className="menu-links">
+                    {!currentIsMainline && <button className="link" onClick={() => makeMainline(currentEdge.id!)}>Make main line</button>}
+                    <button className="link danger" onClick={() => void removeCurrent()}>Delete this move and what follows</button>
+                  </div>
+                </div>
+              </Popover>
             )}
           </>
         )}
