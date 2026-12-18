@@ -198,14 +198,17 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
 .line-move.current .num { color: inherit; opacity: 0.6; }
 .section-label { font-size: 13px; color: var(--muted); margin: 28px 0 4px; display: flex; justify-content: space-between; align-items: center; min-height: 28px; }
 .section-label .icon-btn { width: 28px; height: 28px; }
-.options { display: grid; }
+.options { display: grid; margin-top: 16px; }
+/* With no tool open, the tab underline is the only divider above the moves. */
+.lens:not(:has(.lens-body)) + .options { margin-top: 0; }
+.lens:not(:has(.lens-body)) + .options .option:first-child { border-top: none; }
 .option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-top: 1px solid var(--faint); }
-.option-main { justify-content: flex-start; align-items: baseline; gap: 14px; border: none; background: none; padding: 11px 0; border-radius: 0; text-align: left; }
+.option-main { display: flex; justify-content: flex-start; align-items: baseline; gap: 12px; min-width: 0; border: none; background: none; padding: 9px 0; border-radius: 0; text-align: left; }
 .option-main:hover:not(:disabled) { background: none; }
 .option-main:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .option-main .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; align-self: center; }
-.option-main b { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.option-main small { display: block; font-size: 14px; color: var(--muted); margin-top: 1px; }
+.option-main b { flex: none; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.option-main small { flex: 1; min-width: 0; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .option-actions { display: flex; opacity: 0; transition: opacity 0.12s; }
 .option:hover .option-actions, .option-actions:focus-within { opacity: 1; }
 .move-note .section-label label { cursor: text; }
@@ -225,7 +228,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
 .menu-links { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; }
 .col-empty { display: grid; gap: 8px; }
 
-.lens { margin-top: auto; padding-top: 28px; }
+.lens { margin-top: 22px; }
 .lens-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--faint); }
 .lens-tabs button { border: none; background: none; border-radius: 0; padding: 8px 0; color: var(--muted); font-size: 14px; }
 .lens-tabs button:hover:not(:disabled) { background: none; color: var(--ink); }

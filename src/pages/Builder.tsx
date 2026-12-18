@@ -100,12 +100,11 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
     }
     return best
   }, [folders, path])
-  const eyebrow = opening
-    ? `${opening.eco} · ${opening.family}`
-    : inShortcut
-      ? inShortcut.folder
-      : `${repertoire.color === 'white' ? 'White' : 'Black'} repertoire`
-  const title = opening ? (opening.variation ?? opening.family) : (inShortcut?.name ?? repertoire.name)
+  // With no opening or saved position to name, the title is the repertoire and its colour: "1. e4 for White".
+  const colorName = repertoire.color === 'white' ? 'White' : 'Black'
+  const repTitle = /\b(white|black)\b/i.test(repertoire.name) ? repertoire.name : `${repertoire.name} for ${colorName}`
+  const eyebrow = opening ? `${opening.eco} · ${opening.family}` : inShortcut ? inShortcut.folder : null
+  const title = opening ? (opening.variation ?? opening.family) : (inShortcut?.name ?? repTitle)
 
   // Arrows: the first move stored at a position is its main line; the rest are side lines.
   const arrows: Arrow[] = options.flatMap((e, i) => {
@@ -221,7 +220,7 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
 
       <section className="column" aria-label="Line and moves">
         <header className="col-head">
-          <div className="eyebrow">{eyebrow}</div>
+          {eyebrow && <div className="eyebrow">{eyebrow}</div>}
           <h1 className="title">{title}</h1>
         </header>
 
@@ -249,20 +248,44 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
               })}
               {path.length === 0 && <li className="muted">Starting position</li>}
             </ol>
+          </>
+        )}
 
-            <div className="section-label">{mine ? 'Your move' : 'Their replies'}</div>
-            {options.length === 0 ? (
-              <p className="muted small">{mine ? 'Play your move on the board.' : 'Play the replies you expect on the board.'}</p>
-            ) : (
+        <div className="lens">
+          <div className="lens-tabs" role="tablist" aria-label="Tools">
+            {LENS_LABELS.map((l) => (
+              <button key={l.lens} role="tab" aria-selected={lens === l.lens} className={lens === l.lens ? 'on' : ''} onClick={() => toggleLens(l.lens)} title={`${l.label} (${l.key})`}>
+                {l.label}
+              </button>
+            ))}
+          </div>
+          {lens === 'explorer' && (
+            <ExplorerPanel
+              source={explorerSource}
+              onSourceChange={setExplorerSource}
+              state={explorer}
+              onRetry={() => setExplorerRetry((r) => r + 1)}
+              inRepertoire={inRepertoire}
+              opponentToMove={!mine}
+              onPlay={(san) => play(san)}
+            />
+          )}
+          {lens === 'engine' && (
+            <EnginePanel fen={fen} ply={path.length} lines={engine.lines} error={engine.error} inRepertoire={inRepertoire} onPlay={(san) => play(san)} gameOver={gameOver} />
+          )}
+          {lens === 'positions' && <ShortcutsPanel repertoireId={repId} currentPath={path} onGo={setPath} />}
+        </div>
+
+        {!empty && (
+          <>
+            {options.length > 0 && (
               <ul className="options">
                 {options.map((e, i) => (
                   <li key={e.id} className="option">
                     <button className="option-main" onClick={() => setPath([...path, e.san])}>
                       <i className="dot" style={{ background: arrowColorFor(e, i === 0) }} />
-                      <span>
-                        <b>{moveName(path.length, e.san)}{e.mark}</b>
-                        {e.comment && <small>{e.comment}</small>}
-                      </span>
+                      <b>{moveName(path.length, e.san)}{e.mark}</b>
+                      {e.comment && <small title={e.comment}>{e.comment}</small>}
                     </button>
                     <span className="option-actions">
                       {i > 0 && (
@@ -332,30 +355,6 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
           </>
         )}
 
-        <div className="lens">
-          <div className="lens-tabs" role="tablist" aria-label="Tools">
-            {LENS_LABELS.map((l) => (
-              <button key={l.lens} role="tab" aria-selected={lens === l.lens} className={lens === l.lens ? 'on' : ''} onClick={() => toggleLens(l.lens)} title={`${l.label} (${l.key})`}>
-                {l.label}
-              </button>
-            ))}
-          </div>
-          {lens === 'explorer' && (
-            <ExplorerPanel
-              source={explorerSource}
-              onSourceChange={setExplorerSource}
-              state={explorer}
-              onRetry={() => setExplorerRetry((r) => r + 1)}
-              inRepertoire={inRepertoire}
-              opponentToMove={!mine}
-              onPlay={(san) => play(san)}
-            />
-          )}
-          {lens === 'engine' && (
-            <EnginePanel fen={fen} ply={path.length} lines={engine.lines} error={engine.error} inRepertoire={inRepertoire} onPlay={(san) => play(san)} gameOver={gameOver} />
-          )}
-          {lens === 'positions' && <ShortcutsPanel repertoireId={repId} currentPath={path} onGo={setPath} />}
-        </div>
       </section>
 
       {importOpen && (
