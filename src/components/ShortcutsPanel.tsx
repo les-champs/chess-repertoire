@@ -11,17 +11,20 @@ import {
   renameShortcut,
 } from '../lib/db'
 import { useStoredState } from '../lib/useStoredState'
+import { showToast } from '../lib/toast'
 
 interface Props {
   repertoireId: number
   /** Moves leading to the position on the board now. */
   currentPath: string[]
   onGo: (path: string[]) => void
+  /** True while the new-folder name box is open (opened by "+ Folder" in the tab row). */
+  addingFolder: boolean
+  onAddingFolderChange: (open: boolean) => void
 }
 
-/** What is being typed into right now: a new folder, a new shortcut, or a new name. */
+/** What is being typed into right now: a new shortcut, or a new name. */
 type Editing =
-  | { kind: 'new-folder' }
   | { kind: 'rename-folder'; folderId: number }
   | { kind: 'new-shortcut'; folderId: number }
   | { kind: 'rename-shortcut'; folderId: number; shortcutId: string }
@@ -66,7 +69,7 @@ const samePath = (a: string[], b: string[]) => a.length === b.length && a.every(
  * Folders of shortcuts (e.g. "French" → Winawer, Advance…). Clicking a shortcut
  * jumps the board to that position.
  */
-export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
+export function ShortcutsPanel({ repertoireId, currentPath, onGo, addingFolder, onAddingFolderChange }: Props) {
   const folders = useLiveQuery(
     () => db.folders.where('repertoireId').equals(repertoireId).sortBy('order'),
     [repertoireId],
@@ -77,16 +80,9 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
   const toggle = (id: number) => setClosed(closed.includes(id) ? closed.filter((c) => c !== id) : [...closed, id])
 
   return (
-    <div className="shortcuts">
-      <div className="shortcuts-head">
-        <h3>Shortcuts</h3>
-        <button className="icon" onClick={() => setEditing({ kind: 'new-folder' })} title="New folder">
-          + Folder
-        </button>
-      </div>
-
-      {folders?.length === 0 && editing?.kind !== 'new-folder' && (
-        <p className="muted small">Make a folder for an opening (e.g. French), then save key positions in it.</p>
+    <div className="lens-body shortcuts">
+      {folders?.length === 0 && !addingFolder && (
+        <p className="muted">Make a folder for an opening (e.g. French), then save key positions in it. They let you jump there, and train just that part.</p>
       )}
 
       {folders?.map((folder) => {
@@ -106,19 +102,18 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
                 <button className="folder-name" onClick={() => toggle(folder.id!)} title={open ? 'Close folder' : 'Open folder'}>
                   <span className="caret">{open ? '▾' : '▸'}</span>
                   {folder.name}
-                  {!open && <span className="muted small"> ({folder.shortcuts.length})</span>}
+                  {!open && <span className="muted"> ({folder.shortcuts.length})</span>}
                 </button>
               )}
               <span className="row-actions">
-                <button className="icon" onClick={() => setEditing({ kind: 'rename-folder', folderId: folder.id! })} title="Rename folder">✎</button>
+                <button className="icon-btn" onClick={() => setEditing({ kind: 'rename-folder', folderId: folder.id! })} title="Rename folder" aria-label={`Rename ${folder.name}`}>✎</button>
                 <button
-                  className="icon danger"
+                  className="icon-btn danger"
                   title="Delete folder"
-                  onClick={() => {
-                    const n = folder.shortcuts.length
-                    if (n === 0 || confirm(`Delete the folder "${folder.name}" and its ${n} shortcut${n === 1 ? '' : 's'}? Your moves are not affected.`)) {
-                      void deleteFolder(folder.id!)
-                    }
+                  aria-label={`Delete ${folder.name}`}
+                  onClick={async () => {
+                    await deleteFolder(folder.id!)
+                    showToast(`Deleted the folder ${folder.name}`, { label: 'Undo', run: () => void db.folders.put(folder) })
                   }}
                 >
                   ✕
@@ -148,8 +143,8 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
                         {s.name}
                       </button>
                       <span className="row-actions">
-                        <button className="icon" onClick={() => setEditing({ kind: 'rename-shortcut', folderId: folder.id!, shortcutId: s.id })} title="Rename shortcut">✎</button>
-                        <button className="icon danger" onClick={() => void deleteShortcut(folder.id!, s.id)} title="Delete shortcut (your moves are not affected)">✕</button>
+                        <button className="icon-btn" onClick={() => setEditing({ kind: 'rename-shortcut', folderId: folder.id!, shortcutId: s.id })} title="Rename" aria-label={`Rename ${s.name}`}>✎</button>
+                        <button className="icon-btn danger" onClick={() => void deleteShortcut(folder.id!, s.id)} title="Delete (your moves are not affected)" aria-label={`Delete ${s.name}`}>✕</button>
                       </span>
                     </li>
                   ),
@@ -178,15 +173,15 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
         )
       })}
 
-      {editing?.kind === 'new-folder' && (
+      {addingFolder && (
         <NameInput
           initial=""
           placeholder="Folder name, e.g. French"
           onSave={(name) => {
             void createFolder(repertoireId, name)
-            stop()
+            onAddingFolderChange(false)
           }}
-          onCancel={stop}
+          onCancel={() => onAddingFolderChange(false)}
         />
       )}
     </div>

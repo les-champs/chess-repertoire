@@ -52,6 +52,10 @@ describe('scheduling', () => {
     expect(right.due.getTime() - reviewAt.getTime()).toBeGreaterThan(DAY)
     expect(wrong.due.getTime() - reviewAt.getTime()).toBeLessThan(HOUR)
     expect(wrong.lapses).toBe(1)
+    const hard = schedule(card, 'hard', reviewAt)
+    expect(hard.due.getTime()).toBeLessThan(right.due.getTime())
+    expect(hard.due.getTime()).toBeGreaterThan(wrong.due.getTime())
+    expect(hard.lapses).toBe(0)
   })
 
   it('isDue and formatDue', () => {

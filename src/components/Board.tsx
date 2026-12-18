@@ -10,6 +10,12 @@ const pieces: PieceRenderObject = Object.fromEntries(
   ]),
 )
 
+/** A ✓ or ✗ drawn in the corner of a square. */
+export interface Badge {
+  square: string
+  kind: 'right' | 'wrong'
+}
+
 interface Props {
   fen: string
   orientation: Color
@@ -18,9 +24,14 @@ interface Props {
   arrows?: Arrow[]
   lastMove?: { from: string; to: string } | null
   disabled?: boolean
+  badges?: Badge[]
+  /** Squares outlined as a hint (the piece to move). */
+  hints?: string[]
+  /** A coloured glow around the board after a right or wrong move. */
+  glow?: 'right' | 'wrong' | null
 }
 
-export function Board({ fen, orientation, onMove, arrows = [], lastMove, disabled }: Props) {
+export function Board({ fen, orientation, onMove, arrows = [], lastMove, disabled, badges = [], hints = [], glow }: Props) {
   // Selection is tied to the position it was made in, so it clears itself when the position changes.
   const [selection, setSelection] = useState<{ fen: string; square: string } | null>(null)
   const selected = selection?.fen === fen ? selection.square : null
@@ -34,9 +45,11 @@ export function Board({ fen, orientation, onMove, arrows = [], lastMove, disable
 
   const squareStyles: Record<string, CSSProperties> = {}
   if (lastMove) {
-    squareStyles[lastMove.from] = { background: 'rgba(255, 214, 79, 0.45)' }
+    squareStyles[lastMove.from] = { background: 'rgba(255, 214, 79, 0.42)' }
     squareStyles[lastMove.to] = { background: 'rgba(255, 214, 79, 0.55)' }
   }
+  for (const sq of hints) squareStyles[sq] = { boxShadow: 'inset 0 0 0 4px rgba(255,255,255,.95)', background: 'rgba(255,255,255,.2)' }
+  for (const b of badges) if (b.kind === 'wrong') squareStyles[b.square] = { background: 'rgba(229, 72, 77, 0.5)' }
   if (selected) squareStyles[selected] = { background: 'rgba(80, 160, 255, 0.5)' }
   for (const sq of targets) {
     squareStyles[sq] = {
@@ -46,7 +59,7 @@ export function Board({ fen, orientation, onMove, arrows = [], lastMove, disable
   }
 
   return (
-    <div className="board">
+    <div className={`board${glow ? ` glow-${glow}` : ''}`}>
       <Chessboard
         options={{
           id: 'main-board',
@@ -63,6 +76,17 @@ export function Board({ fen, orientation, onMove, arrows = [], lastMove, disable
           // Coordinates in the opposite square colour, so they stay readable.
           darkSquareNotationStyle: { color: BOARD_LIGHT, fontWeight: 600 },
           lightSquareNotationStyle: { color: BOARD_DARK, fontWeight: 600 },
+          squareRenderer: badges.length
+            ? ({ square, children }) => {
+                const b = badges.find((x) => x.square === square)
+                return (
+                  <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+                    {children}
+                    {b && <span className={`square-badge ${b.kind}`}>{b.kind === 'right' ? '✓' : '✗'}</span>}
+                  </div>
+                )
+              }
+            : undefined,
           canDragPiece: ({ piece }) => !disabled && piece.pieceType[0] === turn,
           onPieceDrop: ({ sourceSquare, targetSquare }) =>
             !disabled && !!targetSquare && targetSquare !== sourceSquare && attempt(sourceSquare, targetSquare),

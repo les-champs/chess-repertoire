@@ -4,10 +4,11 @@ import { reachable } from './review'
 import { movesFrom, type EdgeIndex } from './tree'
 
 /**
- * What Practice and Review drill: the whole repertoire, one folder (all its
- * shortcuts) or a single shortcut. Lines then start from those positions.
+ * What Train drills: the whole repertoire, one folder (all its shortcuts), a
+ * single shortcut, or any position (path) picked on the Build page. Lines then
+ * start from those positions.
  */
-export type Focus = { folderId: number; shortcutId?: string } | null
+export type Focus = { folderId: number; shortcutId?: string } | { path: string[] } | null
 
 /** A place lines can start from: the moves that lead there and the position they reach. */
 export interface Start {
@@ -31,6 +32,7 @@ export function startFromPath(path: string[]): Start | null {
 /** The focus, if it still points at something that exists (folders and shortcuts can be deleted). */
 export function resolveFocus(folders: Folder[], focus: Focus): Focus {
   if (!focus) return null
+  if ('path' in focus) return Array.isArray(focus.path) && startFromPath(focus.path) ? focus : null
   const folder = folders.find((f) => f.id === focus.folderId)
   if (!folder) return null
   if (focus.shortcutId && !folder.shortcuts.some((s) => s.id === focus.shortcutId)) return { folderId: folder.id! }
@@ -41,6 +43,7 @@ export function resolveFocus(folders: Folder[], focus: Focus): Focus {
 export function focusStarts(folders: Folder[], focus: Focus): Start[] {
   const f = resolveFocus(folders, focus)
   if (!f) return [startFromPath([])!]
+  if ('path' in f) return [startFromPath(f.path)!]
   const folder = folders.find((x) => x.id === f.folderId)!
   const shortcuts = f.shortcutId ? folder.shortcuts.filter((s) => s.id === f.shortcutId) : folder.shortcuts
   return shortcuts.flatMap((s) => startFromPath(s.path) ?? [])

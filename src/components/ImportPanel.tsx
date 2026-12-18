@@ -4,14 +4,11 @@ import { pgnToEdges } from '../lib/pgn'
 
 interface Props {
   repertoireId: number
-  onClose: () => void
-  /** Called before moves are saved, so the parent can keep the panel open. */
-  onImported?: () => void
 }
 
 const MAX_WARNINGS_SHOWN = 5
 
-export function ImportPanel({ repertoireId, onClose, onImported }: Props) {
+export function ImportPanel({ repertoireId }: Props) {
   const [text, setText] = useState('')
   const [fileName, setFileName] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -24,7 +21,6 @@ export function ImportPanel({ repertoireId, onClose, onImported }: Props) {
     setShowAllWarnings(false)
     try {
       const { edges, games, warnings } = pgnToEdges(pgn, repertoireId)
-      onImported?.()
       const result = await mergeMoves(repertoireId, edges)
       setOutcome({ games, result, warnings })
       if (result.added > 0) {
@@ -46,12 +42,8 @@ export function ImportPanel({ repertoireId, onClose, onImported }: Props) {
   const shownWarnings = showAllWarnings ? warnings : warnings.slice(0, MAX_WARNINGS_SHOWN)
 
   return (
-    <div className="panel import-panel">
-      <div className="panel-header">
-        <h3>Import PGN</h3>
-        <button className="icon" onClick={onClose} title="Close">✕</button>
-      </div>
-      <p className="hint">
+    <div className="import-panel">
+      <p className="muted">
         Paste a PGN or choose a .pgn file, for example a Lichess study export. Side lines and comments are
         included. Moves you already have are kept, and your notes are never overwritten.
       </p>
@@ -66,12 +58,12 @@ export function ImportPanel({ repertoireId, onClose, onImported }: Props) {
         rows={5}
         spellCheck={false}
       />
-      <div className="row">
+      <div className="button-row">
         <button className="primary" disabled={!text.trim() || busy} onClick={() => run(text)}>
           {busy ? 'Importing…' : 'Import'}
         </button>
         <button onClick={() => fileInput.current?.click()}>Choose file…</button>
-        {fileName && <span className="muted file-name">{fileName}</span>}
+        {fileName && <span className="muted small">{fileName}</span>}
         <input
           ref={fileInput}
           type="file"
@@ -86,7 +78,7 @@ export function ImportPanel({ repertoireId, onClose, onImported }: Props) {
       </div>
 
       {outcome && (
-        <div className={`feedback ${outcome.result.added > 0 ? 'right' : warnings.length ? 'wrong' : 'right'}`}>
+        <div className={`notice ${outcome.result.added > 0 || !warnings.length ? 'good' : 'bad'}`}>
           <p>
             {outcome.result.added > 0
               ? `Added ${outcome.result.added} new move${outcome.result.added === 1 ? '' : 's'}`

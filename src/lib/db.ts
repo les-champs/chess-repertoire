@@ -65,12 +65,40 @@ export function renameRepertoire(id: number, name: string) {
   return db.repertoires.update(id, { name: name.trim() })
 }
 
-export function deleteRepertoire(id: number) {
+/** Everything a repertoire owns, so a delete can be undone. */
+export interface RepertoireSnapshot {
+  repertoire: Repertoire
+  moves: MoveEdge[]
+  cards: CardRecord[]
+  folders: Folder[]
+}
+
+/** Delete a repertoire and everything in it. Returns what was removed, for undo. */
+export function deleteRepertoire(id: number): Promise<RepertoireSnapshot | null> {
   return db.transaction('rw', [db.repertoires, db.moves, db.cards, db.folders], async () => {
+    const repertoire = await db.repertoires.get(id)
+    if (!repertoire) return null
+    const snapshot: RepertoireSnapshot = {
+      repertoire,
+      moves: await db.moves.where('repertoireId').equals(id).toArray(),
+      cards: await db.cards.where('repertoireId').equals(id).toArray(),
+      folders: await db.folders.where('repertoireId').equals(id).toArray(),
+    }
     await db.moves.where('repertoireId').equals(id).delete()
     await db.folders.where('repertoireId').equals(id).delete()
     await db.cards.where('repertoireId').equals(id).delete()
     await db.repertoires.delete(id)
+    return snapshot
+  })
+}
+
+/** Put back a deleted repertoire exactly as it was (same ids). */
+export function restoreRepertoire(snapshot: RepertoireSnapshot) {
+  return db.transaction('rw', [db.repertoires, db.moves, db.cards, db.folders], async () => {
+    await db.repertoires.put(snapshot.repertoire)
+    await db.moves.bulkPut(snapshot.moves)
+    await db.cards.bulkPut(snapshot.cards)
+    await db.folders.bulkPut(snapshot.folders)
   })
 }
 
@@ -89,23 +117,41 @@ export async function addMove(repertoireId: number, fen: string, san: string): P
   return edge
 }
 
+/** Moves and review cards taken out by a delete, kept so it can be undone. */
+export interface RemovedMoves {
+  edges: MoveEdge[]
+  cards: CardRecord[]
+}
+
 /**
  * Delete a move and anything after it that is no longer reachable, plus the
- * review cards of positions that no longer have a move. Returns how many moves were removed.
+ * review cards of positions that no longer have a move. Returns what was removed.
  */
-export function deleteMove(repertoireId: number, moveId: number): Promise<number> {
+export function deleteMove(repertoireId: number, moveId: number): Promise<RemovedMoves> {
   return db.transaction('rw', db.moves, db.cards, async () => {
+    const target = await db.moves.get(moveId)
+    if (!target) return { edges: [], cards: [] }
     await db.moves.delete(moveId)
     const remaining = await db.moves.where('repertoireId').equals(repertoireId).toArray()
-    const orphans = new Set(findUnreachable(remaining))
-    await db.moves.bulkDelete([...orphans].map((e) => e.id!))
-    const positions = new Set(remaining.filter((e) => !orphans.has(e)).map((e) => e.fromFen))
-    await db.cards
+    const orphans = findUnreachable(remaining)
+    await db.moves.bulkDelete(orphans.map((e) => e.id!))
+    const orphanSet = new Set(orphans)
+    const positions = new Set(remaining.filter((e) => !orphanSet.has(e)).map((e) => e.fromFen))
+    const cards = await db.cards
       .where('repertoireId')
       .equals(repertoireId)
       .filter((c) => !positions.has(c.fen))
-      .delete()
-    return orphans.size + 1
+      .toArray()
+    await db.cards.bulkDelete(cards.map((c) => [c.repertoireId, c.fen] as [number, string]))
+    return { edges: [target, ...orphans], cards }
+  })
+}
+
+/** Undo a deleteMove. */
+export function restoreMoves(removed: RemovedMoves) {
+  return db.transaction('rw', db.moves, db.cards, async () => {
+    await db.moves.bulkPut(removed.edges)
+    await db.cards.bulkPut(removed.cards)
   })
 }
 
@@ -236,6 +282,15 @@ export async function exportAll(): Promise<Backup> {
     cards: await db.cards.toArray(),
     folders: await db.folders.toArray(),
   }
+}
+
+/** What a backup file holds, to show before replacing anything. Throws if it isn't a backup. */
+export function describeBackup(data: unknown): { repertoires: number; moves: number; exportedAt?: string } {
+  const backup = data as Partial<Backup>
+  if (backup?.app !== 'chess-repertoire' || !Array.isArray(backup.repertoires) || !Array.isArray(backup.moves)) {
+    throw new Error("This file isn't a repertoire backup.")
+  }
+  return { repertoires: backup.repertoires.length, moves: backup.moves.length, exportedAt: backup.exportedAt }
 }
 
 /** Replace everything with the contents of a backup file (older backups may have no review history or folders). */
