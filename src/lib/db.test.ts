@@ -9,6 +9,7 @@ import {
   deleteFolder,
   deleteMove,
   folderAncestors,
+  folderAt,
   deleteRepertoire,
   deleteShortcut,
   describeBackup,
@@ -169,6 +170,10 @@ describe('folders and shortcuts', () => {
     const all = await db.folders.toArray()
     expect((await db.folders.get(french))!.path).toEqual(['e4', 'e6'])
     expect(folderAncestors(all, deep).map((f) => f.name)).toEqual(['French', 'Winawer'])
+
+    expect(folderAt(all, ['e4', 'e6', 'd4'])?.name).toBe('French')
+    expect(folderAt(all, ['e4', 'e6', 'd4', 'd5', 'Nc3', 'Bb4', 'e5', 'c5'])?.name).toBe('Poisoned pawn')
+    expect(folderAt(all, ['d4'])).toBeNull()
 
     const removed = await deleteFolder(french)
     expect(removed.map((f) => f.id).sort()).toEqual([french, winawer, deep].sort())

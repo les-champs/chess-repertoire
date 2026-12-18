@@ -10,7 +10,7 @@ import { Dialog } from '../components/Dialog'
 import { Icon } from '../components/Icon'
 import { Popover } from '../components/Popover'
 import { isGameOver, playMove, sideToMove, START_FEN, type PlayedMove } from '../lib/chess'
-import { addMove, db, deleteMove, makeMainline, restoreMoves, setArrowColor, setComment, setMark, folderAncestors, type Repertoire } from '../lib/db'
+import { addMove, db, deleteMove, makeMainline, restoreMoves, setArrowColor, setComment, setMark, folderAncestors, folderAt, type Repertoire } from '../lib/db'
 import { ARROW_COLOR_NAMES, ARROW_COLORS, arrowColorFor, autoArrowColor, ENGINE_ARROW, MARK_NAMES, MARKS } from '../lib/arrows'
 import { indexEdges, movesFrom, type MoveEdge } from '../lib/tree'
 import type { ExplorerSource } from '../lib/explorer'
@@ -240,7 +240,7 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
                 {l.label}
               </button>
             ))}
-            {lens === 'positions' && (
+            {lens === 'positions' && !folderAt(folders ?? [], path) && (
               <button className="lens-action" onClick={() => setAddingFolder(true)} title="Make a folder for saved positions">+ Folder</button>
             )}
           </div>

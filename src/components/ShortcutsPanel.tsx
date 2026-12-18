@@ -4,6 +4,7 @@ import { formatLine } from '../lib/chess'
 import {
   addShortcut,
   childFolders,
+  folderAt,
   createFolder,
   db,
   deleteFolder,
@@ -84,6 +85,10 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo, addingFolder, 
   const stop = () => setEditing(null)
   const toggle = (id: number) => setClosed(closed.includes(id) ? closed.filter((c) => c !== id) : [...closed, id])
   const open = (id: number) => closed.includes(id) && setClosed(closed.filter((c) => c !== id))
+  // A position inside a folder's line can only be saved into that folder (the deepest one).
+  // Elsewhere, only folders without a starting position take it.
+  const owner = folderAt(folders ?? [], currentPath)
+  const canAddTo = (f: Folder) => (owner ? owner.id === f.id : !f.path)
 
   const renderFolder = (folder: Folder) => {
     const id = folder.id!
@@ -187,7 +192,7 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo, addingFolder, 
                     onCancel={stop}
                   />
                 </li>
-              ) : (
+              ) : canAddTo(folder) && (
                 <li className="add-row">
                   <button
                     className="add-shortcut"
@@ -220,7 +225,7 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo, addingFolder, 
 
       {childFolders(folders ?? [], undefined).map(renderFolder)}
 
-      {addingFolder && (
+      {addingFolder && !owner && (
         <NameInput
           initial=""
           placeholder="Folder name, e.g. French"
