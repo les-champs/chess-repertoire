@@ -277,9 +277,9 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
   flex: 1; min-width: 0; justify-content: flex-start; text-align: left; border: none; background: none; padding: 6px 8px; border-radius: 8px; overflow-wrap: anywhere;
 }
 .folder-name { font-weight: 600; }
-.folder-row .caret { flex: none; width: 22px; height: 28px; padding: 0; border: none; background: none; color: var(--muted); justify-content: center; border-radius: 6px; }
-.folder-row .caret:hover { color: var(--ink); }
-.folder-body { padding-left: 14px; display: grid; gap: 2px; }
+.folder-row .caret { flex: none; width: 18px; text-align: center; color: var(--muted); font-size: 12px; }
+.folder-body { display: grid; gap: 2px; }
+.all-folders { flex: none; align-self: flex-start; padding: 2px 8px 6px; }
 .shortcut-list { padding-left: 8px; display: grid; }
 .shortcut.current, .folder-name.current { background: var(--soft); box-shadow: inset 2px 0 var(--ink); }
 .shortcut-list li.add-row .add-shortcut { flex: none; }
