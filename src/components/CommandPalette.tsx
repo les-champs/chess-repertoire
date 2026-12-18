@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Repertoire } from '../lib/db'
+import { db, folderAncestors, type Repertoire } from '../lib/db'
 import { formatLine } from '../lib/chess'
 import { send, type Command } from '../lib/bus'
 import { goToPosition, href, type Page } from '../lib/nav'
@@ -79,13 +79,25 @@ export function CommandPalette({ repertoires, current, page, onClose }: Props) {
       out.push({ id: `rep-${r.id}`, group: 'Repertoires', icon: 'repertoire', title: r.name, sub: r.color === 'white' ? 'White' : 'Black', words: 'switch open', run: () => (location.hash = href(page === 'train' ? 'train' : 'build', r.id!)) })
     }
     for (const f of folders ?? []) {
+      const inside = folderAncestors(folders!, f.id!).map((a) => a.name)
+      if (f.path) {
+        const home = f.path
+        out.push({
+          id: `folder-${f.id}`,
+          group: 'Saved positions',
+          icon: 'pin',
+          title: f.name,
+          sub: `${[...inside, 'Folder'].join(' · ')} · ${repName(f.repertoireId)}${home.length ? ` · ${formatLine(home)}` : ''}`,
+          run: () => goToPosition(f.repertoireId, home),
+        })
+      }
       for (const s of f.shortcuts) {
         out.push({
           id: `pos-${f.id}-${s.id}`,
           group: 'Saved positions',
           icon: 'pin',
           title: s.name,
-          sub: `${f.name} · ${repName(f.repertoireId)}${s.path.length ? ` · ${formatLine(s.path)}` : ''}`,
+          sub: `${[...inside, f.name].join(' · ')} · ${repName(f.repertoireId)}${s.path.length ? ` · ${formatLine(s.path)}` : ''}`,
           run: () => goToPosition(f.repertoireId, s.path),
         })
       }

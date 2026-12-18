@@ -46,6 +46,17 @@ describe('focus', () => {
     expect(focusStarts(folders, { folderId: 2 })).toEqual([])
   })
 
+  it('starts a folder from its home and everything in the folders inside it', () => {
+    const nested: Folder[] = [
+      { id: 1, repertoireId: 1, name: 'French', order: 0, path: ['e4', 'e6'], shortcuts: [] },
+      { id: 2, repertoireId: 1, name: 'Winawer', order: 1, parentId: 1, path: winawer, shortcuts: [{ id: 'a', name: 'Advance', path: advance }] },
+      { id: 3, repertoireId: 1, name: 'Empty', order: 2, shortcuts: [] },
+    ]
+    expect(focusStarts(nested, { folderId: 1 }).map((s) => s.path)).toEqual([['e4', 'e6'], winawer, advance])
+    expect(focusStarts(nested, { folderId: 2 }).map((s) => s.path)).toEqual([winawer, advance])
+    expect(focusStarts(nested, { folderId: 3 })).toEqual([])
+  })
+
   it('falls back when the folder or shortcut was deleted', () => {
     expect(resolveFocus(folders, { folderId: 9 })).toBeNull()
     expect(resolveFocus(folders, { folderId: 1, shortcutId: 'gone' })).toEqual({ folderId: 1 })

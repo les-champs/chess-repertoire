@@ -6,7 +6,9 @@ import {
   createFolder,
   createRepertoire,
   db,
+  deleteFolder,
   deleteMove,
+  folderAncestors,
   deleteRepertoire,
   deleteShortcut,
   describeBackup,
@@ -156,6 +158,23 @@ describe('folders and shortcuts', () => {
 
     await importAll(backup)
     expect((await db.folders.toArray()).map((f) => f.name).sort()).toEqual(['Berlin', 'Other'])
+  })
+
+  it('nests folders, each opening at the position it was made from', async () => {
+    const rep = await createRepertoire('1. e4', 'white')
+    const french = await createFolder(rep, 'French', ['e4', 'e6'])
+    const winawer = await createFolder(rep, 'Winawer', ['e4', 'e6', 'd4', 'd5', 'Nc3', 'Bb4'], french)
+    const deep = await createFolder(rep, 'Poisoned pawn', ['e4', 'e6', 'd4', 'd5', 'Nc3', 'Bb4', 'e5'], winawer)
+    const scandi = await createFolder(rep, 'Scandinavian', ['e4', 'd5'])
+    const all = await db.folders.toArray()
+    expect((await db.folders.get(french))!.path).toEqual(['e4', 'e6'])
+    expect(folderAncestors(all, deep).map((f) => f.name)).toEqual(['French', 'Winawer'])
+
+    const removed = await deleteFolder(french)
+    expect(removed.map((f) => f.id).sort()).toEqual([french, winawer, deep].sort())
+    expect((await db.folders.toArray()).map((f) => f.id)).toEqual([scandi])
+    await db.folders.bulkPut(removed)
+    expect(await db.folders.count()).toBe(4)
   })
 
   it('imports older backups without folders', async () => {

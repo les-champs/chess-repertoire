@@ -10,7 +10,7 @@ import { Dialog } from '../components/Dialog'
 import { Icon } from '../components/Icon'
 import { Popover } from '../components/Popover'
 import { isGameOver, playMove, sideToMove, START_FEN, type PlayedMove } from '../lib/chess'
-import { addMove, db, deleteMove, makeMainline, restoreMoves, setArrowColor, setComment, setMark, type Repertoire } from '../lib/db'
+import { addMove, db, deleteMove, makeMainline, restoreMoves, setArrowColor, setComment, setMark, folderAncestors, type Repertoire } from '../lib/db'
 import { ARROW_COLOR_NAMES, ARROW_COLORS, arrowColorFor, autoArrowColor, ENGINE_ARROW, MARK_NAMES, MARKS } from '../lib/arrows'
 import { indexEdges, movesFrom, type MoveEdge } from '../lib/tree'
 import type { ExplorerSource } from '../lib/explorer'
@@ -94,14 +94,17 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
 
   // Title: the saved position you are in, else the repertoire.
   const inShortcut = useMemo(() => {
-    let best: { folder: string; name: string; length: number } | null = null
-    for (const f of folders ?? []) {
-      for (const s of f.shortcuts) {
-        const prefix = s.path.length <= path.length && s.path.every((m, i) => m === path[i])
-        if (prefix && (!best || s.path.length > best.length)) best = { folder: f.name, name: s.name, length: s.path.length }
-      }
+    // Folders with a home position count too; the eyebrow is the folder it sits in.
+    let best: { folder: string | null; name: string; length: number } | null = null
+    const consider = (p: string[], name: string, folder: string | null) => {
+      const prefix = p.length <= path.length && p.every((m, i) => m === path[i])
+      if (prefix && (!best || p.length > best.length)) best = { folder, name, length: p.length }
     }
-    return best
+    for (const f of folders ?? []) {
+      if (f.path?.length) consider(f.path, f.name, folderAncestors(folders!, f.id!).map((a) => a.name).join(' · ') || null)
+      for (const s of f.shortcuts) consider(s.path, s.name, f.name)
+    }
+    return best as { folder: string | null; name: string; length: number } | null
   }, [folders, path])
   // With no opening or saved position to name, the title is the repertoire and its colour: "1. e4 for White".
   const colorName = repertoire.color === 'white' ? 'White' : 'Black'
