@@ -18,11 +18,13 @@ interface Props {
   /** Moves leading to the position on the board now. */
   currentPath: string[]
   onGo: (path: string[]) => void
+  /** True while the new-folder name box is open (opened by "+ Folder" in the tab row). */
+  addingFolder: boolean
+  onAddingFolderChange: (open: boolean) => void
 }
 
-/** What is being typed into right now: a new folder, a new shortcut, or a new name. */
+/** What is being typed into right now: a new shortcut, or a new name. */
 type Editing =
-  | { kind: 'new-folder' }
   | { kind: 'rename-folder'; folderId: number }
   | { kind: 'new-shortcut'; folderId: number }
   | { kind: 'rename-shortcut'; folderId: number; shortcutId: string }
@@ -67,7 +69,7 @@ const samePath = (a: string[], b: string[]) => a.length === b.length && a.every(
  * Folders of shortcuts (e.g. "French" → Winawer, Advance…). Clicking a shortcut
  * jumps the board to that position.
  */
-export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
+export function ShortcutsPanel({ repertoireId, currentPath, onGo, addingFolder, onAddingFolderChange }: Props) {
   const folders = useLiveQuery(
     () => db.folders.where('repertoireId').equals(repertoireId).sortBy('order'),
     [repertoireId],
@@ -76,19 +78,10 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
   const [editing, setEditing] = useState<Editing | null>(null)
   const stop = () => setEditing(null)
   const toggle = (id: number) => setClosed(closed.includes(id) ? closed.filter((c) => c !== id) : [...closed, id])
-  const newFolderButton = (
-    <button className="link new-folder" onClick={() => setEditing({ kind: 'new-folder' })}>+ Folder</button>
-  )
-  // "+ Folder" sits on the row of the first open folder (or the first folder, if all are closed).
-  const folderWithButton = folders?.find((f) => !closed.includes(f.id!))?.id ?? folders?.[0]?.id
 
   return (
     <div className="lens-body shortcuts">
-      {folders?.length === 0 && (
-        <div className="shortcuts-head">{newFolderButton}</div>
-      )}
-
-      {folders?.length === 0 && editing?.kind !== 'new-folder' && (
+      {folders?.length === 0 && !addingFolder && (
         <p className="muted">Make a folder for an opening (e.g. French), then save key positions in it. They let you jump there, and train just that part.</p>
       )}
 
@@ -126,7 +119,6 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
                   ✕
                 </button>
               </span>
-              {folder.id === folderWithButton && newFolderButton}
             </div>
 
             {open && (
@@ -181,15 +173,15 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
         )
       })}
 
-      {editing?.kind === 'new-folder' && (
+      {addingFolder && (
         <NameInput
           initial=""
           placeholder="Folder name, e.g. French"
           onSave={(name) => {
             void createFolder(repertoireId, name)
-            stop()
+            onAddingFolderChange(false)
           }}
-          onCancel={stop}
+          onCancel={() => onAddingFolderChange(false)}
         />
       )}
     </div>

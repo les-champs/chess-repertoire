@@ -73,6 +73,7 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
   const [lens, setLens] = useStoredState<Lens>('lens', null)
   const [explorerSource, setExplorerSource] = useStoredState<ExplorerSource>('explorer-source', 'masters')
   const [explorerRetry, setExplorerRetry] = useState(0)
+  const [addingFolder, setAddingFolder] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [moveMenu, setMoveMenu] = useState(false)
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -236,6 +237,9 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
                 {l.label}
               </button>
             ))}
+            {lens === 'positions' && (
+              <button className="lens-action" onClick={() => setAddingFolder(true)} title="Make a folder for saved positions">+ Folder</button>
+            )}
           </div>
           {lens === 'explorer' && (
             <ExplorerPanel
@@ -251,7 +255,9 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
           {lens === 'engine' && (
             <EnginePanel fen={fen} ply={path.length} lines={engine.lines} error={engine.error} inRepertoire={inRepertoire} onPlay={(san) => play(san)} gameOver={gameOver} />
           )}
-          {lens === 'positions' && <ShortcutsPanel repertoireId={repId} currentPath={path} onGo={setPath} />}
+          {lens === 'positions' && (
+            <ShortcutsPanel repertoireId={repId} currentPath={path} onGo={setPath} addingFolder={addingFolder} onAddingFolderChange={setAddingFolder} />
+          )}
         </div>
 
         {empty ? (
