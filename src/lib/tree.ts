@@ -90,3 +90,26 @@ export function countLeaves(
   memo.set(key, result)
   return result
 }
+
+/** The shortest list of moves (SAN) from the start to a position in the repertoire, or null if it can't be reached. */
+export function pathTo(idx: EdgeIndex, fen: string, startFen = START_FEN): string[] | null {
+  const target = normalizeFen(fen)
+  const start = normalizeFen(startFen)
+  const prev = new Map<string, { from: string; san: string } | null>([[start, null]])
+  const queue = [start]
+  while (queue.length) {
+    const at = queue.shift()!
+    if (at === target) {
+      const path: string[] = []
+      for (let step = prev.get(at); step; step = prev.get(step.from)) path.unshift(step.san)
+      return path
+    }
+    for (const e of idx.get(at) ?? []) {
+      if (!prev.has(e.toFen)) {
+        prev.set(e.toFen, { from: at, san: e.san })
+        queue.push(e.toFen)
+      }
+    }
+  }
+  return null
+}

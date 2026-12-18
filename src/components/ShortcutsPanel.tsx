@@ -11,6 +11,7 @@ import {
   renameShortcut,
 } from '../lib/db'
 import { useStoredState } from '../lib/useStoredState'
+import { showToast } from '../lib/toast'
 
 interface Props {
   repertoireId: number
@@ -77,16 +78,14 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
   const toggle = (id: number) => setClosed(closed.includes(id) ? closed.filter((c) => c !== id) : [...closed, id])
 
   return (
-    <div className="shortcuts">
+    <div className="lens-body shortcuts">
       <div className="shortcuts-head">
-        <h3>Shortcuts</h3>
-        <button className="icon" onClick={() => setEditing({ kind: 'new-folder' })} title="New folder">
-          + Folder
-        </button>
+        <span className="lens-meta">Saved positions, in folders</span>
+        <button className="link" onClick={() => setEditing({ kind: 'new-folder' })}>+ Folder</button>
       </div>
 
       {folders?.length === 0 && editing?.kind !== 'new-folder' && (
-        <p className="muted small">Make a folder for an opening (e.g. French), then save key positions in it.</p>
+        <p className="muted">Make a folder for an opening (e.g. French), then save key positions in it. They let you jump there, and train just that part.</p>
       )}
 
       {folders?.map((folder) => {
@@ -106,19 +105,18 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
                 <button className="folder-name" onClick={() => toggle(folder.id!)} title={open ? 'Close folder' : 'Open folder'}>
                   <span className="caret">{open ? '▾' : '▸'}</span>
                   {folder.name}
-                  {!open && <span className="muted small"> ({folder.shortcuts.length})</span>}
+                  {!open && <span className="muted"> ({folder.shortcuts.length})</span>}
                 </button>
               )}
               <span className="row-actions">
-                <button className="icon" onClick={() => setEditing({ kind: 'rename-folder', folderId: folder.id! })} title="Rename folder">✎</button>
+                <button className="icon-btn" onClick={() => setEditing({ kind: 'rename-folder', folderId: folder.id! })} title="Rename folder" aria-label={`Rename ${folder.name}`}>✎</button>
                 <button
-                  className="icon danger"
+                  className="icon-btn danger"
                   title="Delete folder"
-                  onClick={() => {
-                    const n = folder.shortcuts.length
-                    if (n === 0 || confirm(`Delete the folder "${folder.name}" and its ${n} shortcut${n === 1 ? '' : 's'}? Your moves are not affected.`)) {
-                      void deleteFolder(folder.id!)
-                    }
+                  aria-label={`Delete ${folder.name}`}
+                  onClick={async () => {
+                    await deleteFolder(folder.id!)
+                    showToast(`Deleted the folder ${folder.name}`, { label: 'Undo', run: () => void db.folders.put(folder) })
                   }}
                 >
                   ✕
@@ -148,8 +146,8 @@ export function ShortcutsPanel({ repertoireId, currentPath, onGo }: Props) {
                         {s.name}
                       </button>
                       <span className="row-actions">
-                        <button className="icon" onClick={() => setEditing({ kind: 'rename-shortcut', folderId: folder.id!, shortcutId: s.id })} title="Rename shortcut">✎</button>
-                        <button className="icon danger" onClick={() => void deleteShortcut(folder.id!, s.id)} title="Delete shortcut (your moves are not affected)">✕</button>
+                        <button className="icon-btn" onClick={() => setEditing({ kind: 'rename-shortcut', folderId: folder.id!, shortcutId: s.id })} title="Rename" aria-label={`Rename ${s.name}`}>✎</button>
+                        <button className="icon-btn danger" onClick={() => void deleteShortcut(folder.id!, s.id)} title="Delete (your moves are not affected)" aria-label={`Delete ${s.name}`}>✕</button>
                       </span>
                     </li>
                   ),

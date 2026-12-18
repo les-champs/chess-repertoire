@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { focusPositions, focusStarts, pickStart, playableStarts, resolveFocus, startFromPath } from './focus'
 import { playMove, normalizeFen, START_FEN } from './chess'
-import { indexEdges, type MoveEdge } from './tree'
+import { indexEdges, pathTo, type MoveEdge } from './tree'
 import type { Folder } from './db'
 
 function edgesFor(lines: string[][]): MoveEdge[] {
@@ -34,6 +34,12 @@ describe('focus', () => {
     expect(focusStarts(folders, null).map((s) => s.path)).toEqual([[]])
   })
 
+  it('starts from any position picked on the board', () => {
+    expect(focusStarts(folders, { path: advance }).map((s) => s.path)).toEqual([advance])
+    expect(resolveFocus(folders, { path: ['e4', 'e5', 'Ke2'] })).toEqual({ path: ['e4', 'e5', 'Ke2'] })
+    expect(resolveFocus(folders, { path: ['e5'] })).toBeNull()
+  })
+
   it('starts from every shortcut in a folder, or from one shortcut', () => {
     expect(focusStarts(folders, { folderId: 1 }).map((s) => s.path)).toEqual([winawer, advance])
     expect(focusStarts(folders, { folderId: 1, shortcutId: 'a' }).map((s) => s.path)).toEqual([advance])
@@ -57,5 +63,12 @@ describe('focus', () => {
     expect(playableStarts(idx, starts).map((s) => s.path)).toEqual([winawer, advance])
     expect(pickStart(starts, (s) => (s.path === advance ? 1 : 0))?.path).toEqual(advance)
     expect(pickStart(starts, () => 0)).toBeNull()
+  })
+
+  it('finds the shortest way to a position in the repertoire', () => {
+    const atAdvance = playMove(playMove(playMove(playMove(playMove(START_FEN, 'e4')!.fen, 'e6')!.fen, 'd4')!.fen, 'd5')!.fen, 'e5')!.fen
+    expect(pathTo(idx, atAdvance)).toEqual(advance)
+    expect(pathTo(idx, START_FEN)).toEqual([])
+    expect(pathTo(idx, playMove(START_FEN, 'a4')!.fen)).toBeNull()
   })
 })

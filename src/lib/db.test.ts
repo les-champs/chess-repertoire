@@ -9,11 +9,16 @@ import {
   deleteMove,
   deleteRepertoire,
   deleteShortcut,
+  describeBackup,
   exportAll,
   importAll,
   makeMainline,
   renameShortcut,
+  restoreMoves,
+  restoreRepertoire,
+  saveCard,
 } from './db'
+import { schedule } from './srs'
 import { formatLine, playMove, START_FEN } from './chess'
 import { indexEdges, movesFrom } from './tree'
 
@@ -26,6 +31,7 @@ async function addLine(repId: number, sans: string[]) {
 }
 
 beforeEach(async () => {
+  await db.cards.clear()
   await db.folders.clear()
   await db.moves.clear()
   await db.repertoires.clear()
@@ -44,8 +50,23 @@ describe('database', () => {
     await addLine(rep, ['e4', 'c6', 'd4', 'd5'])
     await addLine(rep, ['e4', 'c6', 'Nc3', 'd5'])
     const d4 = await db.moves.filter((m) => m.san === 'd4').first()
-    expect(await deleteMove(rep, d4!.id!)).toBe(2)
+    expect((await deleteMove(rep, d4!.id!)).edges).toHaveLength(2)
     expect((await db.moves.toArray()).map((m) => m.san).sort()).toEqual(['Nc3', 'c6', 'd5', 'e4'])
+  })
+
+  it('undoes a deleted move, its subtree and their review cards', async () => {
+    const rep = await createRepertoire('Caro-Kann', 'black')
+    await addLine(rep, ['e4', 'c6', 'd4', 'd5'])
+    const before = (await db.moves.toArray()).map((m) => m.id).sort()
+    const d5 = await db.moves.filter((m) => m.san === 'd5').first()
+    await saveCard({ ...schedule(undefined, 'learned'), repertoireId: rep, fen: d5!.fromFen })
+    const d4 = await db.moves.filter((m) => m.san === 'd4').first()
+    const removed = await deleteMove(rep, d4!.id!)
+    expect(removed.cards).toHaveLength(1)
+    expect(await db.cards.count()).toBe(0)
+    await restoreMoves(removed)
+    expect((await db.moves.toArray()).map((m) => m.id).sort()).toEqual(before)
+    expect(await db.cards.count()).toBe(1)
   })
 
   it('deleting a repertoire removes only its moves', async () => {
@@ -53,9 +74,19 @@ describe('database', () => {
     const b = await createRepertoire('B', 'black')
     await addLine(a, ['d4', 'd5'])
     await addLine(b, ['e4', 'c5'])
-    await deleteRepertoire(a)
+    const snapshot = await deleteRepertoire(a)
     expect(await db.repertoires.count()).toBe(1)
     expect((await db.moves.toArray()).every((m) => m.repertoireId === b)).toBe(true)
+    await restoreRepertoire(snapshot!)
+    expect((await db.repertoires.toArray()).map((r) => r.name).sort()).toEqual(['A', 'B'])
+    expect(await db.moves.where('repertoireId').equals(a).count()).toBe(2)
+  })
+
+  it('describes a backup before restoring it', async () => {
+    const a = await createRepertoire('A', 'white')
+    await addLine(a, ['d4', 'd5'])
+    expect(describeBackup(await exportAll())).toMatchObject({ repertoires: 1, moves: 2 })
+    expect(() => describeBackup({ hello: 1 })).toThrow()
   })
 
   it('round-trips through export and import', async () => {

@@ -126,3 +126,10 @@ export function fetchExplorer(
   queue = p.catch(() => undefined)
   return p
 }
+
+/** Opening name from explorer results, split into family and variation. */
+export function openingTitle(data?: ExplorerResult): { eco: string; family: string; variation?: string } | null {
+  if (!data?.opening) return null
+  const [family, variation] = data.opening.name.split(/:\s*/, 2)
+  return { eco: data.opening.eco, family, variation }
+}
