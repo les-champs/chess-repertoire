@@ -1,5 +1,5 @@
 import { START_FEN, playMove, type PlayedMove } from './chess'
-import type { Folder } from './db'
+import { folderSubtree, type Folder } from './db'
 import { reachable } from './review'
 import { movesFrom, type EdgeIndex } from './tree'
 
@@ -39,14 +39,24 @@ export function resolveFocus(folders: Folder[], focus: Focus): Focus {
   return focus
 }
 
-/** Where lines start for a focus. A folder with no shortcuts has none. */
+/**
+ * Where lines start for a focus. A folder starts from its home position and from
+ * every shortcut in it and in the folders inside it; an empty one with no home has none.
+ */
 export function focusStarts(folders: Folder[], focus: Focus): Start[] {
   const f = resolveFocus(folders, focus)
   if (!f) return [startFromPath([])!]
   if ('path' in f) return [startFromPath(f.path)!]
   const folder = folders.find((x) => x.id === f.folderId)!
-  const shortcuts = f.shortcutId ? folder.shortcuts.filter((s) => s.id === f.shortcutId) : folder.shortcuts
-  return shortcuts.flatMap((s) => startFromPath(s.path) ?? [])
+  if (f.shortcutId) return folder.shortcuts.filter((s) => s.id === f.shortcutId).flatMap((s) => startFromPath(s.path) ?? [])
+  const paths = folderSubtree(folders, folder.id!).flatMap((x) => [...(x.path ? [x.path] : []), ...x.shortcuts.map((s) => s.path)])
+  const seen = new Set<string>()
+  return paths.flatMap((p) => {
+    const key = p.join(' ')
+    if (seen.has(key)) return []
+    seen.add(key)
+    return startFromPath(p) ?? []
+  })
 }
 
 /** Every position you can reach from any of the starts: the part of the repertoire in focus. */

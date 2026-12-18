@@ -18,13 +18,50 @@ export interface Shortcut {
   path: string[]
 }
 
-/** A named group of shortcuts inside a repertoire (e.g. "French" with its tabiyas). */
+/**
+ * A named group of shortcuts inside a repertoire (e.g. "French" with its tabiyas).
+ * Folders can sit inside other folders, and each has a home position: the moves
+ * on the board when it was made, which opening the folder jumps to.
+ */
 export interface Folder {
   id?: number
   repertoireId: number
   name: string
   order: number
   shortcuts: Shortcut[]
+  /** The folder this one sits in; none for a top-level folder. */
+  parentId?: number
+  /** Its home position. Folders from before this existed have none. */
+  path?: string[]
+}
+
+/** The folders directly inside `parentId` (top level when undefined), in order. */
+export function childFolders(folders: Folder[], parentId: number | undefined): Folder[] {
+  return folders.filter((f) => f.parentId === parentId).sort((a, b) => a.order - b.order)
+}
+
+/** A folder and every folder inside it, at any depth. */
+export function folderSubtree(folders: Folder[], id: number): Folder[] {
+  const out: Folder[] = []
+  const walk = (fid: number) => {
+    const f = folders.find((x) => x.id === fid)
+    if (!f || out.includes(f)) return
+    out.push(f)
+    for (const c of folders) if (c.parentId === fid) walk(c.id!)
+  }
+  walk(id)
+  return out
+}
+
+/** The folder's parents, outermost first ("French" for a "Winawer" folder inside it). */
+export function folderAncestors(folders: Folder[], id: number): Folder[] {
+  const out: Folder[] = []
+  let f = folders.find((x) => x.id === id)
+  while (f?.parentId != null && out.length < 50) {
+    f = folders.find((x) => x.id === f!.parentId)
+    if (f) out.unshift(f)
+  }
+  return out
 }
 
 class RepertoireDB extends Dexie {
@@ -223,18 +260,32 @@ export function setComment(moveId: number, comment: string) {
 
 // ---- Folders and shortcuts ----------------------------------------------------
 
-export async function createFolder(repertoireId: number, name: string): Promise<number> {
+/** Make a folder whose home is `path` (the board when it was made), optionally inside another folder. */
+export async function createFolder(repertoireId: number, name: string, path: string[] = [], parentId?: number): Promise<number> {
   const last = await db.folders.where('repertoireId').equals(repertoireId).toArray()
   const order = Math.max(0, ...last.map((f) => f.order + 1))
-  return db.folders.add({ repertoireId, name: name.trim(), order, shortcuts: [] })
+  const folder: Folder = { repertoireId, name: name.trim(), order, shortcuts: [], path: [...path] }
+  if (parentId != null) folder.parentId = parentId
+  return db.folders.add(folder)
+}
+
+export function setFolderPath(id: number, path: string[]) {
+  return db.folders.update(id, { path: [...path] })
 }
 
 export function renameFolder(id: number, name: string) {
   return db.folders.update(id, { name: name.trim() })
 }
 
-export function deleteFolder(id: number) {
-  return db.folders.delete(id)
+/** Delete a folder and the folders inside it. Returns them, for undo. */
+export function deleteFolder(id: number): Promise<Folder[]> {
+  return db.transaction('rw', db.folders, async () => {
+    const f = await db.folders.get(id)
+    if (!f) return []
+    const removed = folderSubtree(await db.folders.where('repertoireId').equals(f.repertoireId).toArray(), id)
+    await db.folders.bulkDelete(removed.map((x) => x.id!))
+    return removed
+  })
 }
 
 function newId() {

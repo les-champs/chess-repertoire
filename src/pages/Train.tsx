@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Arrow } from 'react-chessboard'
 import { Board, type Badge } from '../components/Board'
 import { Icon } from '../components/Icon'
 import { formatLine, moveNumberLabel, normalizeFen, playMove, sideToMove, START_FEN, type PlayedMove } from '../lib/chess'
-import { db, saveCard, type Folder, type Repertoire } from '../lib/db'
+import { childFolders, db, saveCard, type Folder, type Repertoire } from '../lib/db'
 import { expectedMoves, pickOpponentMove } from '../lib/drill'
 import { countEligibleAhead, myPositions, pickReviewReply, reviewStatus, type Eligible } from '../lib/review'
 import { formatDue, isDue, schedule, type Card, type Outcome } from '../lib/srs'
@@ -40,6 +40,22 @@ function focusLabel(folders: Folder[], focus: Focus): string | null {
   const folder = folders.find((f) => f.id === focus.folderId)
   if (!folder) return null
   return (focus.shortcutId && folder.shortcuts.find((s) => s.id === focus.shortcutId)?.name) || folder.name
+}
+
+/** The picker's folder entries: each folder, then the folders and shortcuts inside it, indented. */
+function folderOptions(folders: Folder[], parentId: number | undefined, depth: number): ReactNode[] {
+  const pad = '\u2003'.repeat(depth)
+  return childFolders(folders, parentId).flatMap((f) => [
+    <option key={f.id} value={JSON.stringify({ folderId: f.id })} disabled={!focusStarts(folders, { folderId: f.id! }).length}>
+      {pad}{f.name}
+    </option>,
+    ...folderOptions(folders, f.id, depth + 1),
+    ...f.shortcuts.map((s) => (
+      <option key={`${f.id}-${s.id}`} value={JSON.stringify({ folderId: f.id, shortcutId: s.id })}>
+        {pad}{'\u2003'}{s.name}
+      </option>
+    )),
+  ])
 }
 
 export function Train({ repertoire }: { repertoire: Repertoire }) {
@@ -302,16 +318,7 @@ export function Train({ repertoire }: { repertoire: Repertoire }) {
       >
         <option value="null">All lines</option>
         {focus && 'path' in focus && <option value={JSON.stringify(focus)}>This position: {formatLine(focus.path)}</option>}
-        {folders.map((f) => [
-          <option key={f.id} value={JSON.stringify({ folderId: f.id })} disabled={!f.shortcuts.length}>
-            {f.name}
-          </option>,
-          ...f.shortcuts.map((s) => (
-            <option key={`${f.id}-${s.id}`} value={JSON.stringify({ folderId: f.id, shortcutId: s.id })}>
-              {'\u2003'}{s.name}
-            </option>
-          )),
-        ])}
+        {folderOptions(folders, undefined, 0)}
       </select>
       <Icon name="chevron" size={16} />
     </label>
