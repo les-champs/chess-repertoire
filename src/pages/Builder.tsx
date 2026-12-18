@@ -8,11 +8,11 @@ import { ExplorerPanel } from '../components/ExplorerPanel'
 import { ShortcutsPanel } from '../components/ShortcutsPanel'
 import { Dialog } from '../components/Dialog'
 import { Icon } from '../components/Icon'
-import { isGameOver, moveNumberLabel, playMove, sideToMove, START_FEN, type PlayedMove } from '../lib/chess'
+import { isGameOver, playMove, sideToMove, START_FEN, type PlayedMove } from '../lib/chess'
 import { addMove, db, deleteMove, makeMainline, restoreMoves, setArrowColor, setComment, setMark, type Repertoire } from '../lib/db'
 import { ARROW_COLOR_NAMES, ARROW_COLORS, arrowColorFor, autoArrowColor, ENGINE_ARROW, MARK_NAMES, MARKS } from '../lib/arrows'
 import { indexEdges, movesFrom, type MoveEdge } from '../lib/tree'
-import { openingTitle, type ExplorerSource } from '../lib/explorer'
+import type { ExplorerSource } from '../lib/explorer'
 import { whiteShare } from '../lib/engine'
 import { useEngine } from '../lib/useEngine'
 import { useExplorer } from '../lib/useExplorer'
@@ -88,8 +88,7 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
   const explorer = useExplorer(explorerSource, fen, lens === 'explorer', explorerRetry)
   const gameOver = played.length > 0 && !engine.lines.length && isGameOver(fen)
 
-  // Title: the opening name when the explorer knows it, else the saved position you are in, else the repertoire.
-  const opening = openingTitle(explorer.status === 'ok' ? explorer.data : undefined)
+  // Title: the saved position you are in, else the repertoire.
   const inShortcut = useMemo(() => {
     let best: { folder: string; name: string; length: number } | null = null
     for (const f of folders ?? []) {
@@ -103,8 +102,8 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
   // With no opening or saved position to name, the title is the repertoire and its colour: "1. e4 for White".
   const colorName = repertoire.color === 'white' ? 'White' : 'Black'
   const repTitle = /\b(white|black)\b/i.test(repertoire.name) ? repertoire.name : `${repertoire.name} for ${colorName}`
-  const eyebrow = opening ? `${opening.eco} · ${opening.family}` : inShortcut ? inShortcut.folder : null
-  const title = opening ? (opening.variation ?? opening.family) : (inShortcut?.name ?? repTitle)
+  const eyebrow = inShortcut?.folder ?? null
+  const title = inShortcut?.name ?? repTitle
 
   // Arrows: the first move stored at a position is its main line; the rest are side lines.
   const arrows: Arrow[] = options.flatMap((e, i) => {
@@ -224,33 +223,6 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
           <h1 className="title">{title}</h1>
         </header>
 
-        {empty ? (
-          <div className="col-empty">
-            <p>Play the first move on the board to start this repertoire.</p>
-            <p className="muted">
-              Or <button className="link" onClick={() => setImportOpen(true)}>import a PGN</button>, for example a Lichess study.
-            </p>
-          </div>
-        ) : (
-          <>
-            <ol className="line" aria-label="Current line">
-              {path.map((san, i) => {
-                const edge = movesFrom(idx, played[i - 1]?.fen ?? START_FEN).find((e) => e.san === san)
-                return (
-                  <li key={i}>
-                    <button className={`line-move${i === path.length - 1 ? ' current' : ''}`} onClick={() => setPath(path.slice(0, i + 1))}>
-                      {i % 2 === 0 && <span className="num">{moveNumberLabel(i)}</span>}
-                      {san}
-                      {edge?.mark}
-                    </button>
-                  </li>
-                )
-              })}
-              {path.length === 0 && <li className="muted">Starting position</li>}
-            </ol>
-          </>
-        )}
-
         <div className="lens">
           <div className="lens-tabs" role="tablist" aria-label="Tools">
             {LENS_LABELS.map((l) => (
@@ -275,6 +247,36 @@ export function Builder({ repertoire }: { repertoire: Repertoire }) {
           )}
           {lens === 'positions' && <ShortcutsPanel repertoireId={repId} currentPath={path} onGo={setPath} />}
         </div>
+
+        {empty ? (
+          <div className="col-empty">
+            <p>Play the first move on the board to start this repertoire.</p>
+            <p className="muted">
+              Or <button className="link" onClick={() => setImportOpen(true)}>import a PGN</button>, for example a Lichess study.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="line" aria-label="Current line">
+              {path.length === 0 && <p className="muted line-start">Starting position</p>}
+              {Array.from({ length: Math.ceil(path.length / 2) }, (_, row) => (
+                <div className="line-row" key={row}>
+                  <span className="num">{row + 1}.</span>
+                  {[row * 2, row * 2 + 1].map((i) => {
+                    if (i >= path.length) return <span key={i} />
+                    const edge = movesFrom(idx, played[i - 1]?.fen ?? START_FEN).find((e) => e.san === path[i])
+                    return (
+                      <button key={i} className={`line-move${i === path.length - 1 ? ' current' : ''}`} onClick={() => setPath(path.slice(0, i + 1))}>
+                        {path[i]}
+                        {edge?.mark}
+                      </button>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
 
         {!empty && (
           <>
