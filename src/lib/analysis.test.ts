@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { formatScore, parseInfo, pvToSan, whiteShare } from './engine'
+import { parseInfo, pvToSan, shortScore } from './engine'
 import { clearExplorerCache, explorerUrl, ExplorerError, fetchExplorer, setToken } from './explorer'
 import { START_FEN } from './chess'
 
@@ -37,13 +37,10 @@ describe('engine output', () => {
     expect(parseInfo('info string NNUE evaluation enabled', START_FEN)).toBeNull()
   })
 
-  it('formats scores and the eval bar', () => {
-    expect(formatScore({ cp: 34 })).toBe('+0.34')
-    expect(formatScore({ cp: -120 })).toBe('-1.20')
-    expect(formatScore({ mate: -2 })).toBe('#-2')
-    expect(whiteShare({ cp: 0 })).toBeCloseTo(0.5)
-    expect(whiteShare({ cp: 300 })).toBeGreaterThan(0.75)
-    expect(whiteShare({ mate: 4 })).toBe(1)
+  it('formats scores', () => {
+    expect(shortScore({ cp: 34 })).toBe('+0.3')
+    expect(shortScore({ cp: -120 })).toBe('−1.2')
+    expect(shortScore({ mate: -2 })).toBe('#−2')
   })
 
   it('turns a UCI line into SAN', () => {

@@ -6,16 +6,18 @@ import { useEffect, useRef } from 'react'
  */
 export type Command =
   | { type: 'palette' }
-  | { type: 'switcher'; newRepertoire?: boolean }
   | { type: 'settings' }
+  | { type: 'new' }
   | { type: 'shortcuts' }
   | { type: 'export' }
   | { type: 'restore' }
   | { type: 'import' }
-  | { type: 'lens'; lens: 'explorer' | 'engine' | 'positions' }
+  | { type: 'engine' }
+  | { type: 'games' }
+  | { type: 'new-repertoire'; color: 'white' | 'black' }
   | { type: 'flip' }
   | { type: 'drill-here' }
-  | { type: 'goto'; repertoireId: number; path: string[] }
+  | { type: 'goto'; repertoireId: number; path: string[]; opening?: number }
 
 const EVENT = 'app-command'
 

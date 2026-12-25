@@ -22,9 +22,6 @@ export const ARROW_COLORS = {
 export type ArrowColor = keyof typeof ARROW_COLORS
 export const ARROW_COLOR_NAMES = Object.keys(ARROW_COLORS) as ArrowColor[]
 
-/** Stockfish's suggestion: gray, so it never looks like a repertoire move. */
-export const ENGINE_ARROW = 'rgba(110, 110, 110, 0.7)'
-
 /** The color a move gets without a manual choice: marks first, then main line vs side line. */
 export function autoArrowColor(edge: Pick<MoveEdge, 'mark'>, isMainline: boolean): ArrowColor {
   if (edge.mark === '?!') return 'yellow'

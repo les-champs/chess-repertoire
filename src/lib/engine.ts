@@ -38,17 +38,11 @@ export function parseInfo(line: string, fen: string): EngineLine | null {
   return null
 }
 
-/** "+0.34", "-1.20", "#3", "#-2". */
-export function formatScore(line: Pick<EngineLine, 'cp' | 'mate'>): string {
-  if (line.mate != null) return `#${line.mate}`
-  const pawns = (line.cp ?? 0) / 100
-  return `${pawns > 0 ? '+' : ''}${pawns.toFixed(2)}`
-}
-
-/** Share of the eval bar for White, 0..1 (a smooth curve so small edges still show). */
-export function whiteShare(line: Pick<EngineLine, 'cp' | 'mate'>): number {
-  if (line.mate != null) return line.mate > 0 ? 1 : 0
-  return 1 / (1 + Math.exp(-(line.cp ?? 0) / 250))
+/** One decimal, for the moves table: "+0.3", "−1.2", "#3". */
+export function shortScore(line: Pick<EngineLine, 'cp' | 'mate'>): string {
+  if (line.mate != null) return `#${String(line.mate).replace('-', '−')}`
+  const tenths = Math.round((line.cp ?? 0) / 10)
+  return `${tenths > 0 ? '+' : tenths < 0 ? '−' : ''}${(Math.abs(tenths) / 10).toFixed(1)}`
 }
 
 /** Convert a UCI line to SAN from a position, stopping at the first move that doesn't parse. */
@@ -65,7 +59,7 @@ export function pvToSan(fen: string, pv: string[], max = 10): string[] {
   return out
 }
 
-export const ENGINE_LINES = 3
+export const ENGINE_LINES = 5
 const MAX_DEPTH = 22
 
 /**

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ExplorerError, fetchExplorer, type ExplorerResult, type ExplorerSource } from './explorer'
+import { cachedExplorer, ExplorerError, fetchExplorer, type ExplorerResult, type ExplorerSource } from './explorer'
 
 type State =
   | { status: 'idle' }
@@ -15,11 +15,13 @@ export function useExplorer(source: ExplorerSource, fen: string, enabled: boolea
   })
   const key = `${source}|${fen}|${retryKey}`
 
+  const known = cachedExplorer(source, fen)
+
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      setState((s) => ({ key, value: { status: 'loading', previous: s.last }, last: s.last }))
+      if (!known) setState((s) => ({ key, value: { status: 'loading', previous: s.last }, last: s.last }))
       fetchExplorer(source, fen, controller.signal).then(
         (data) => setState({ key, value: { status: 'ok', data }, last: data }),
         (e: Error) => {
@@ -28,13 +30,14 @@ export function useExplorer(source: ExplorerSource, fen: string, enabled: boolea
           setState((s) => ({ key, value: { status: 'error', error }, last: s.last }))
         },
       )
-    }, 250)
+    }, known ? 0 : 250)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [key, source, fen, enabled])
+  }, [key, source, fen, enabled, known])
 
+  if (known) return { status: 'ok', data: known } as State
   // While the next position loads, keep the last results on screen (dimmed) so the panel doesn't jump.
   return state.key === key ? state.value : ({ status: 'loading', previous: state.last } as State)
 }

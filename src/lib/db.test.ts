@@ -174,6 +174,8 @@ describe('folders and shortcuts', () => {
     expect(folderAt(all, ['e4', 'e6', 'd4'])?.name).toBe('French')
     expect(folderAt(all, ['e4', 'e6', 'd4', 'd5', 'Nc3', 'Bb4', 'e5', 'c5'])?.name).toBe('Poisoned pawn')
     expect(folderAt(all, ['d4'])).toBeNull()
+    // One without a start yet doesn't own every position.
+    expect(folderAt([...all, { repertoireId: rep, name: 'New', order: 9, shortcuts: [], path: [], id: 99 }], ['d4'])).toBeNull()
 
     const removed = await deleteFolder(french)
     expect(removed.map((f) => f.id).sort()).toEqual([french, winawer, deep].sort())

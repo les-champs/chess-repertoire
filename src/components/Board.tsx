@@ -80,7 +80,8 @@ export function Board({ fen, orientation, onMove, arrows = [], lastMove, disable
             ? ({ square, children }) => {
                 const b = badges.find((x) => x.square === square)
                 return (
-                  <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+                  // Drawing squares yourself drops squareStyles, so they're put back here.
+                  <div style={{ ...squareStyles[square], position: 'relative', width: '100%', height: '100%' }}>
                     {children}
                     {b && <span className={`square-badge ${b.kind}`}>{b.kind === 'right' ? '✓' : '✗'}</span>}
                   </div>

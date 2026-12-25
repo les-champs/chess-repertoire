@@ -15,6 +15,8 @@ export interface MoveEdge {
   arrowColor?: ArrowColor
   /** Chosen as the main line here; otherwise the first move stored at the position is. */
   main?: boolean
+  /** The name of the line that starts with this move. */
+  name?: string
 }
 
 export type EdgeIndex = Map<string, MoveEdge[]>

@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { normalizeFen, playMove, type Color } from './chess'
-import { findUnreachable, type MoveEdge } from './tree'
+import { findUnreachable, indexEdges, type MoveEdge } from './tree'
 import type { CardRecord } from './srs'
 import type { ArrowColor, MoveMark } from './arrows'
 
@@ -62,7 +62,8 @@ export function folderAt(folders: Folder[], path: string[]): Folder | null {
   let bestDepth = -1
   for (const f of folders) {
     const home = f.path
-    if (!home || home.length > path.length || !home.every((m, i) => m === path[i])) continue
+    // One without a start yet has no positions of its own.
+    if (!home?.length || home.length > path.length || !home.every((m, i) => m === path[i])) continue
     const depth = folderAncestors(folders, f.id!).length
     if (home.length > (best?.path!.length ?? -1) || (home.length === best!.path!.length && depth > bestDepth)) {
       best = f
@@ -208,6 +209,75 @@ export function restoreMoves(removed: RemovedMoves) {
   return db.transaction('rw', db.moves, db.cards, async () => {
     await db.moves.bulkPut(removed.edges)
     await db.cards.bulkPut(removed.cards)
+  })
+}
+
+/** What keeping some moves changed, so it can be undone. */
+export interface KeptMoves {
+  added: number[]
+  removed: RemovedMoves
+  /** The moves that were at the first position, as they were. */
+  siblings: MoveEdge[]
+}
+
+/**
+ * Put a run of moves in the repertoire, from a position (full FEN). With `replace`,
+ * the first one takes the place of the main move there, which goes with what follows it.
+ */
+export function keepMoves(repertoireId: number, fen: string, sans: string[], replace = false): Promise<KeptMoves> {
+  return db.transaction('rw', db.moves, db.cards, async () => {
+    const at = normalizeFen(fen)
+    const siblings = await db.moves.where('[repertoireId+fromFen]').equals([repertoireId, at]).toArray()
+    const known = new Set((await db.moves.where('repertoireId').equals(repertoireId).primaryKeys()) as number[])
+    const added: number[] = []
+    let first: MoveEdge | undefined
+    let next = fen
+    for (const san of sans) {
+      const played = playMove(next, san)
+      if (!played) throw new Error(`Illegal move ${san}`)
+      const edge = await addMove(repertoireId, next, san)
+      first ??= edge
+      if (!known.has(edge.id!)) added.push(edge.id!)
+      next = played.fen
+    }
+    let removed: RemovedMoves = { edges: [], cards: [] }
+    const old = replace ? indexEdges(siblings).get(at)?.[0] : undefined
+    if (old && first && old.id !== first.id) {
+      await makeMainline(first.id!)
+      removed = await deleteMove(repertoireId, old.id!)
+    }
+    return { added, removed, siblings }
+  })
+}
+
+/** Undo a keepMoves. */
+export function undoKept(kept: KeptMoves) {
+  return db.transaction('rw', db.moves, db.cards, async () => {
+    await db.moves.bulkDelete(kept.added)
+    await db.moves.bulkPut([...kept.removed.edges, ...kept.siblings])
+    await db.cards.bulkPut(kept.removed.cards)
+  })
+}
+
+/** Change moves with something that can be undone: gives back how they were. */
+export async function changeMoves(ids: number[], change: () => Promise<unknown>): Promise<() => Promise<unknown>> {
+  const before = (await db.moves.bulkGet(ids)).filter((e): e is MoveEdge => !!e)
+  await change()
+  return () => db.moves.bulkPut(before)
+}
+
+/**
+ * Name the line that starts with a move (empty: no name). The name is kept on the
+ * move; a position saved there under the old name goes, so there is one name only.
+ */
+export function nameLine(repertoireId: number, moveId: number, path: string[], name: string) {
+  const at = path.join(' ')
+  return db.transaction('rw', db.moves, db.folders, async () => {
+    await db.moves.update(moveId, { name: name.trim() || undefined })
+    for (const f of await db.folders.where('repertoireId').equals(repertoireId).toArray()) {
+      const shortcuts = f.shortcuts.filter((s) => s.path.join(' ') !== at)
+      if (shortcuts.length < f.shortcuts.length) await db.folders.update(f.id!, { shortcuts })
+    }
   })
 }
 

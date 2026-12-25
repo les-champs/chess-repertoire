@@ -1,19 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
-import { useLiveQuery } from 'dexie-react-hooks'
-import { db, describeBackup, importAll } from './lib/db'
-import { Builder } from './pages/Builder'
-import { Train } from './pages/Train'
-import { Rail } from './components/Rail'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createRepertoire, db, describeBackup, importAll } from './lib/db'
+import { Workspace } from './pages/Workspace'
 import { Board } from './components/Board'
 import { CommandPalette } from './components/CommandPalette'
 import { Dialog } from './components/Dialog'
 import { Toasts } from './components/Toasts'
-import { NewRepertoireForm } from './components/RepSwitcher'
 import { useCommands } from './lib/bus'
 import { href, lastPlace, parseRoute, rememberPlace, type Route } from './lib/nav'
 import { showToast } from './lib/toast'
-import { useSummaries } from './lib/useSummaries'
-import { START_FEN } from './lib/chess'
+import { requestPersist } from './lib/backup'
+import { isCovered, isTyping } from './lib/keys'
+import { clearUndo } from './lib/undo'
+import { useLibrary } from './lib/useLibrary'
+import { START_FEN, type Color } from './lib/chess'
 
 function useRoute(): Route {
   const [hash, setHash] = useState(location.hash)
@@ -25,32 +24,34 @@ function useRoute(): Route {
   return parseRoute(hash)
 }
 
-function isTyping(e: KeyboardEvent) {
-  const t = e.target as HTMLElement | null
-  return !!t && (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable)
-}
-
 const SHORTCUTS: [string, string][] = [
-  ['⌘K or /', 'Search and commands'],
-  ['← →', 'Back and forward through the line'],
-  ['Home / End', 'Start / end of the main line'],
+  ['↵', 'Add the moves in hand'],
+  ['R', 'Replace your move with them'],
+  ['Esc', 'Put them back'],
+  ['← →', 'Back and forward'],
+  ['↑ ↓', 'Line above, line below'],
+  ['Home  End', 'Start of the opening, end of the line'],
+  ['1 – 8', 'Try a move from the table'],
+  ['N', 'Note'],
+  ['S', 'Name the line from this move'],
+  ['M', 'Mark: none, ?!, ?, ??'],
+  ['L', 'Make it the main line'],
+  ['⌫', 'Delete the move and what follows'],
+  ['⌘Z', 'Undo'],
   ['F', 'Flip the board'],
-  ['P  X  E', 'saved Positions, Explorer, Engine'],
-  ['N', 'Write a note on the current move'],
-  ['Delete', 'Delete the current move (Undo appears)'],
-  ['D', 'Train from the position on the board'],
-  ['B  T', 'Build, Train'],
-  ['Enter', 'Train: start, next line'],
-  ['H', 'Train: hint (outlines the piece to move)'],
-  ['Space', 'Train: show the answer'],
-  ['Esc', 'Leave Train, close menus'],
+  ['E  G', 'Engine, Masters or Lichess games'],
+  ['T', 'Train the opening'],
+  ['D', 'Train from this position'],
+  ['H  Space', 'Training: hint, show the move'],
+  ['↵', 'Training: next line'],
+  ['⌘K  /', 'Search'],
 ]
 
 export default function App() {
   const route = useRoute()
-  const repertoires = useLiveQuery(() => db.repertoires.orderBy('name').toArray(), [])
-  const summaries = useSummaries()
-  const current = route.page === 'root' ? undefined : repertoires?.find((r) => r.id === route.id)
+  const library = useLibrary()
+  const repertoires = useMemo(() => library?.map((s) => s.repertoire), [library])
+  const current = route.page === 'root' ? undefined : library?.find((s) => s.repertoire.id === route.id)
   const [palette, setPalette] = useState(false)
   const [shortcuts, setShortcuts] = useState(false)
   const [restore, setRestore] = useState<{ data: unknown; summary: ReturnType<typeof describeBackup>; name: string } | null>(null)
@@ -60,15 +61,24 @@ export default function App() {
   useEffect(() => {
     if (!repertoires?.length) return
     if (route.page !== 'root' && current) return
-    const last = lastPlace()
-    const target = last && repertoires.some((r) => r.id === last.id) ? last : { page: 'build' as const, id: repertoires[0].id! }
-    location.replace(href(target.page, target.id))
+    let left = false
+    const id = route.page === 'root' ? null : route.id
+    void (async () => {
+      // One made (or brought back) a moment ago may not be in the list yet: wait for it.
+      if (id != null && (await db.repertoires.get(id))) return
+      if (left) return
+      const last = lastPlace()
+      const target = last && repertoires.some((r) => r.id === last.id) ? last : { page: 'build' as const, id: repertoires[0].id! }
+      location.replace(href(target.page, target.id))
+    })()
+    return () => {
+      left = true
+    }
   }, [route, repertoires, current])
 
   useEffect(() => {
     if (route.page !== 'root' && current) {
-      rememberPlace(route.page, current.id!)
-      document.title = `${current.name} · Opening Repertoire`
+      rememberPlace(route.page, current.repertoire.id!)
     }
   }, [route, current])
 
@@ -85,17 +95,15 @@ export default function App() {
         setPalette((p) => !p)
         return
       }
-      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey || palette) return
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey || isCovered()) return
       if (e.key === '/') setPalette(true)
       else if (e.key === '?') setShortcuts(true)
-      else if ((e.key === 'b' || e.key === 'B') && current && route.page !== 'build') location.hash = href('build', current.id!)
-      else if ((e.key === 't' || e.key === 'T') && current && route.page !== 'train') location.hash = href('train', current.id!)
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [palette, current, route.page])
+  }, [])
 
   const pickedFile = async (file: File) => {
     try {
@@ -106,28 +114,17 @@ export default function App() {
     }
   }
 
-  const page = route.page === 'root' ? 'build' : route.page
-  const firstRun = repertoires?.length === 0
-
-  let content
-  if (!repertoires) content = null
-  else if (firstRun) content = <FirstRun onRestore={() => fileInput.current?.click()} />
-  else if (route.page === 'build' && current) content = <Builder key={current.id} repertoire={current} />
-  else if (route.page === 'train' && current) content = <Train key={current.id} repertoire={current} />
-
   return (
-    <div className={`app${route.page === 'train' && current ? ' focus' : ''}${firstRun ? ' first-run' : ''}`}>
-      {repertoires && !(route.page === 'train' && current) && (
-        <Rail repertoires={repertoires} summaries={summaries} current={current} page={page} />
-      )}
-      <main className="main">{content}</main>
+    <div className={`app${library?.length === 0 ? ' first-run' : ''}`}>
+      {library?.length === 0 && <FirstRun onRestore={() => fileInput.current?.click()} />}
+      {library && current && route.page !== 'root' && <Workspace library={library} shelf={current} page={route.page} />}
 
-      {palette && repertoires && <CommandPalette repertoires={repertoires} current={current} page={route.page} onClose={() => setPalette(false)} />}
+      {palette && repertoires && <CommandPalette repertoires={repertoires} current={current?.repertoire} page={route.page} onClose={() => setPalette(false)} />}
       {shortcuts && (
         <Dialog title="Keyboard shortcuts" onClose={() => setShortcuts(false)}>
           <dl className="keys">
             {SHORTCUTS.map(([k, what]) => (
-              <div key={k}>
+              <div key={what}>
                 <dt><kbd>{k}</kbd></dt>
                 <dd>{what}</dd>
               </div>
@@ -144,14 +141,15 @@ export default function App() {
           </p>
           <p className="muted">It replaces everything in this browser now, including your review history. Export a backup first if you might want the current data back.</p>
           <div className="button-row end">
-            <button className="quiet" onClick={() => setRestore(null)}>Cancel</button>
+            <button className="key" onClick={() => setRestore(null)}>Cancel</button>
             <button
-              className="primary danger-fill"
+              className="key danger"
               onClick={async () => {
                 const data = restore.data
                 setRestore(null)
                 try {
                   await importAll(data)
+                  clearUndo()
                   showToast('Backup restored.')
                   location.hash = '#/'
                 } catch (err) {
@@ -180,28 +178,31 @@ export default function App() {
   )
 }
 
-/** First visit: Build itself asks for the first repertoire, next to an empty board. */
+/** First visit: which side is it for? */
 function FirstRun({ onRestore }: { onRestore: () => void }) {
+  const start = async (color: Color) => {
+    const id = await createRepertoire(color === 'white' ? 'White' : 'Black', color)
+    void requestPersist()
+    location.hash = href('build', id)
+  }
   return (
-    <div className="build">
-      <section className="board-area">
-        <div className="board-row">
-          <div className="eval-line off" aria-hidden="true" />
-          <Board fen={START_FEN} orientation="white" disabled />
+    <>
+      <section className="mod middle" aria-label="Board">
+        <div className="bar" />
+        <Board fen={START_FEN} orientation="white" disabled />
+      </section>
+      <section className="mod right" aria-label="Start">
+        <div className="lcd sheet">
+          <div className="say">
+            <b>Your first repertoire</b>
+            <div className="bar">
+              <button className="key" onClick={() => void start('white')}><span className="disc white" />White</button>
+              <button className="key" onClick={() => void start('black')}><span className="disc black" />Black</button>
+            </div>
+            <button className="link" onClick={onRestore}>Restore a backup</button>
+          </div>
         </div>
       </section>
-      <section className="column first">
-        <header className="col-head">
-          <div className="eyebrow">Welcome</div>
-          <h1 className="title big">Start your first repertoire</h1>
-        </header>
-        <p className="muted">Name it after the openings it covers. You can add more later from the circle at the top left.</p>
-        <NewRepertoireForm big autoFocus onCreated={(id) => (location.hash = href('build', id))} />
-        <p className="muted small">Then play moves on the board to add them, or import a PGN.</p>
-        <p className="first-alt muted small">
-          Used this app before? <button className="link" onClick={onRestore}>Restore a backup</button>
-        </p>
-      </section>
-    </div>
+    </>
   )
 }

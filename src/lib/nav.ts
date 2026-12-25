@@ -33,10 +33,20 @@ export function savePath(repertoireId: number, path: string[]) {
   writeLocal(`path-${repertoireId}`, path)
 }
 
-/** Open a position on a repertoire's Build page. */
-export function goToPosition(repertoireId: number, path: string[]) {
+/** The opening last open in a repertoire: null for all of it, undefined when none was picked yet. */
+export function savedOpening(repertoireId: number): number | null | undefined {
+  const id = readLocal<unknown>(`open-${repertoireId}`, undefined)
+  return typeof id === 'number' || id === null ? id : undefined
+}
+export function saveOpening(repertoireId: number, id: number | null | undefined) {
+  writeLocal(`open-${repertoireId}`, id)
+}
+
+/** Open a position on a repertoire's Build page, in a given opening or whichever it belongs to. */
+export function goToPosition(repertoireId: number, path: string[], opening?: number) {
   savePath(repertoireId, path)
-  const target = href('build', repertoireId)
-  if (location.hash !== target) location.hash = target
-  else send({ type: 'goto', repertoireId, path })
+  saveOpening(repertoireId, opening)
+  // The page may be showing this repertoire already (while training, for one).
+  send({ type: 'goto', repertoireId, path, opening })
+  location.hash = href('build', repertoireId)
 }
