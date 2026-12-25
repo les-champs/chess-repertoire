@@ -53,13 +53,6 @@ export function legalTargets(fen: string, from: string): string[] {
   return new Chess(fen).moves({ square: from as Square, verbose: true }).map((m) => m.to)
 }
 
-/** Label like "1." for White's move or "1..." for Black's, given the ply index (0 = White's first move). */
-export function moveNumberLabel(ply: number, forceBlackNumber = false): string {
-  const n = Math.floor(ply / 2) + 1
-  if (ply % 2 === 0) return `${n}.`
-  return forceBlackNumber ? `${n}...` : ''
-}
-
 export function isGameOver(fen: string): boolean {
   return new Chess(fen).isGameOver()
 }

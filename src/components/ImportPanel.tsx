@@ -59,10 +59,10 @@ export function ImportPanel({ repertoireId }: Props) {
         spellCheck={false}
       />
       <div className="button-row">
-        <button className="primary" disabled={!text.trim() || busy} onClick={() => run(text)}>
+        <button className="key lamp" disabled={!text.trim() || busy} onClick={() => run(text)}>
           {busy ? 'Importing…' : 'Import'}
         </button>
-        <button onClick={() => fileInput.current?.click()}>Choose file…</button>
+        <button className="key" onClick={() => fileInput.current?.click()}>Choose file…</button>
         {fileName && <span className="muted small">{fileName}</span>}
         <input
           ref={fileInput}
@@ -85,7 +85,7 @@ export function ImportPanel({ repertoireId }: Props) {
               : 'No new moves'}
             {' from '}
             {outcome.games} game{outcome.games === 1 ? '' : 's'}.
-            {outcome.result.alreadyThere > 0 && ` ${outcome.result.alreadyThere} were already in your repertoire.`}
+            {outcome.result.alreadyThere > 0 && ` ${outcome.result.alreadyThere} ${outcome.result.alreadyThere === 1 ? 'was' : 'were'} already in your repertoire.`}
             {outcome.result.notesAdded > 0 &&
               ` Added notes to ${outcome.result.notesAdded} existing move${outcome.result.notesAdded === 1 ? '' : 's'}.`}
             {outcome.result.marksAdded > 0 &&

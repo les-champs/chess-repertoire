@@ -11,7 +11,7 @@ import { Icon, type IconName } from './Icon'
 
 interface Item {
   id: string
-  group: 'Actions' | 'Repertoires' | 'Saved positions' | 'Notes'
+  group: 'Actions' | 'Repertoires' | 'Openings and lines' | 'Notes'
   icon: IconName
   title: string
   sub?: string
@@ -28,7 +28,7 @@ interface Props {
   onClose: () => void
 }
 
-const GROUPS: Item['group'][] = ['Actions', 'Saved positions', 'Repertoires', 'Notes']
+const GROUPS: Item['group'][] = ['Actions', 'Openings and lines', 'Repertoires', 'Notes']
 const PER_GROUP = 5
 
 function Marked({ query, text }: { query: string; text: string }) {
@@ -39,14 +39,14 @@ function Marked({ query, text }: { query: string; text: string }) {
   )
 }
 
-/** ⌘K: find saved positions, notes and repertoires, and run any command. */
+/** ⌘K: find openings, lines, notes and repertoires, and run any command. */
 export function CommandPalette({ repertoires, current, page, onClose }: Props) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const folders = useLiveQuery(() => db.folders.toArray(), [])
-  // Moves with notes, from every repertoire.
-  const noted = useLiveQuery(() => db.moves.filter((m) => !!m.comment).toArray(), [])
+  // Moves with a note or a name, from every repertoire.
+  const marked = useLiveQuery(() => db.moves.filter((m) => !!m.comment || !!m.name).toArray(), [])
   const repName = (id: number) => repertoires.find((r) => r.id === id)?.name ?? ''
 
   const items = useMemo(() => {
@@ -55,20 +55,21 @@ export function CommandPalette({ repertoires, current, page, onClose }: Props) {
     const onBuild = page === 'build' && current
     if (current) {
       if (page !== 'train') out.push({ id: 'train', group: 'Actions', icon: 'train', title: `Train ${current.name}`, keys: 'T', words: 'review practice drill', run: () => (location.hash = href('train', current.id!)) })
-      if (page !== 'build') out.push({ id: 'build', group: 'Actions', icon: 'build', title: `Build ${current.name}`, keys: 'B', run: () => (location.hash = href('build', current.id!)) })
+      if (page !== 'build') out.push({ id: 'build', group: 'Actions', icon: 'close', title: 'Stop training', keys: 'Esc', run: () => (location.hash = href('build', current.id!)) })
     }
     if (onBuild) {
       out.push(
         { id: 'drill', group: 'Actions', icon: 'play', title: 'Train from this position', keys: 'D', words: 'drill practice here', run: cmd({ type: 'drill-here' }) },
-        { id: 'explorer', group: 'Actions', icon: 'search', title: 'Opening explorer', keys: 'X', words: 'masters lichess games', run: cmd({ type: 'lens', lens: 'explorer' }) },
-        { id: 'engine', group: 'Actions', icon: 'note', title: 'Engine analysis', keys: 'E', words: 'stockfish evaluation', run: cmd({ type: 'lens', lens: 'engine' }) },
-        { id: 'positions', group: 'Actions', icon: 'pin', title: 'Saved positions and folders', keys: 'P', words: 'shortcuts save bookmark', run: cmd({ type: 'lens', lens: 'positions' }) },
+        { id: 'new-opening', group: 'Actions', icon: 'plus', title: 'New opening', words: 'folder create add', run: cmd({ type: 'new' }) },
+        { id: 'engine', group: 'Actions', icon: 'search', title: 'Engine on or off', keys: 'E', words: 'stockfish evaluation analysis', run: cmd({ type: 'engine' }) },
+        { id: 'games', group: 'Actions', icon: 'search', title: 'Masters or Lichess games', keys: 'G', words: 'explorer database', run: cmd({ type: 'games' }) },
         { id: 'flip', group: 'Actions', icon: 'flip', title: 'Flip board', keys: 'F', run: cmd({ type: 'flip' }) },
         { id: 'import', group: 'Actions', icon: 'upload', title: 'Import PGN…', words: 'study lichess paste file', run: cmd({ type: 'import' }) },
       )
     }
     out.push(
-      { id: 'new', group: 'Actions', icon: 'plus', title: 'New repertoire', words: 'create add', run: cmd({ type: 'switcher', newRepertoire: true }) },
+      { id: 'new-white', group: 'Actions', icon: 'plus', title: 'New White repertoire', words: 'create add', run: cmd({ type: 'new-repertoire', color: 'white' }) },
+      { id: 'new-black', group: 'Actions', icon: 'plus', title: 'New Black repertoire', words: 'create add', run: cmd({ type: 'new-repertoire', color: 'black' }) },
       { id: 'export', group: 'Actions', icon: 'download', title: 'Export backup', words: 'save download', run: () => void downloadBackup() },
       { id: 'restore', group: 'Actions', icon: 'upload', title: 'Restore backup…', words: 'import load', run: cmd({ type: 'restore' }) },
       { id: 'settings', group: 'Actions', icon: 'settings', title: 'Settings', run: cmd({ type: 'settings' }) },
@@ -76,7 +77,7 @@ export function CommandPalette({ repertoires, current, page, onClose }: Props) {
     )
     for (const r of repertoires) {
       if (r.id === current?.id) continue
-      out.push({ id: `rep-${r.id}`, group: 'Repertoires', icon: 'repertoire', title: r.name, sub: r.color === 'white' ? 'White' : 'Black', words: 'switch open', run: () => (location.hash = href(page === 'train' ? 'train' : 'build', r.id!)) })
+      out.push({ id: `rep-${r.id}`, group: 'Repertoires', icon: 'repertoire', title: r.name, sub: r.color === 'white' ? 'White' : 'Black', words: 'switch open', run: () => (location.hash = href('build', r.id!)) })
     }
     for (const f of folders ?? []) {
       const inside = folderAncestors(folders!, f.id!).map((a) => a.name)
@@ -84,17 +85,17 @@ export function CommandPalette({ repertoires, current, page, onClose }: Props) {
         const home = f.path
         out.push({
           id: `folder-${f.id}`,
-          group: 'Saved positions',
-          icon: 'pin',
-          title: f.name,
-          sub: `${[...inside, 'Folder'].join(' · ')} · ${repName(f.repertoireId)}${home.length ? ` · ${formatLine(home)}` : ''}`,
-          run: () => goToPosition(f.repertoireId, home),
+          group: 'Openings and lines',
+          icon: 'folder',
+          title: f.name || 'Untitled',
+          sub: `${[...inside, repName(f.repertoireId)].join(' · ')}${home.length ? ` · ${formatLine(home)}` : ''}`,
+          run: () => goToPosition(f.repertoireId, home, f.id),
         })
       }
       for (const s of f.shortcuts) {
         out.push({
           id: `pos-${f.id}-${s.id}`,
-          group: 'Saved positions',
+          group: 'Openings and lines',
           icon: 'pin',
           title: s.name,
           sub: `${[...inside, f.name].join(' · ')} · ${repName(f.repertoireId)}${s.path.length ? ` · ${formatLine(s.path)}` : ''}`,
@@ -102,26 +103,22 @@ export function CommandPalette({ repertoires, current, page, onClose }: Props) {
         })
       }
     }
-    for (const m of noted ?? []) {
-      out.push({
-        id: `note-${m.id}`,
-        group: 'Notes',
-        icon: 'note',
-        title: m.comment!,
-        sub: `${m.san} · ${repName(m.repertoireId)}`,
-        run: async () => {
-          // Find a way to the move from the start, then open the position after it.
-          const edges = await db.moves.where('repertoireId').equals(m.repertoireId).toArray()
-          const path = pathTo(indexEdges(edges), m.fromFen)
-          if (path) goToPosition(m.repertoireId, [...path, m.san])
-        },
-      })
+    for (const m of marked ?? []) {
+      const run = async () => {
+        // Find a way to the move from the start, then open the position after it.
+        const edges = await db.moves.where('repertoireId').equals(m.repertoireId).toArray()
+        const path = pathTo(indexEdges(edges), m.fromFen)
+        if (path) goToPosition(m.repertoireId, [...path, m.san])
+      }
+      const sub = `${m.san} · ${repName(m.repertoireId)}`
+      if (m.name) out.push({ id: `line-${m.id}`, group: 'Openings and lines', icon: 'pin', title: m.name, sub, run })
+      if (m.comment) out.push({ id: `note-${m.id}`, group: 'Notes', icon: 'note', title: m.comment, sub, run })
     }
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repertoires, current, page, folders, noted])
+  }, [repertoires, current, page, folders, marked])
 
-  // With no query, show only the actions, repertoires and saved positions; notes appear when you search.
+  // With no query, show everything but the notes: they appear when you search.
   const results = useMemo(() => {
     const grouped = GROUPS.map((g) => {
       const pool = items.filter((i) => i.group === g)
@@ -155,7 +152,7 @@ export function CommandPalette({ repertoires, current, page, onClose }: Props) {
               setQuery(e.target.value)
               setActive(0)
             }}
-            placeholder="Search positions, notes, repertoires, or type a command"
+            placeholder="Search"
             aria-label="Search"
             role="combobox"
             aria-expanded="true"
@@ -170,7 +167,6 @@ export function CommandPalette({ repertoires, current, page, onClose }: Props) {
               e.preventDefault()
             }}
           />
-          <kbd>esc</kbd>
         </div>
         <div className="palette-list" id="palette-list" role="listbox" ref={list}>
           {flat.length === 0 && <p className="muted palette-empty">Nothing matches “{query}”.</p>}
@@ -201,11 +197,6 @@ export function CommandPalette({ repertoires, current, page, onClose }: Props) {
               })}
             </div>
           ))}
-        </div>
-        <div className="palette-foot">
-          <span>↑↓ choose</span>
-          <span>↵ open</span>
-          <span>esc close</span>
         </div>
       </div>
     </div>

@@ -5,6 +5,10 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Opening Repertoire</title>
+    <script>
+      // Before the first paint, so light mode doesn't flash dark (see src/lib/theme.ts).
+      try { if (localStorage.getItem('light') === 'true') document.documentElement.classList.add('light') } catch { /* storage is blocked */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>
